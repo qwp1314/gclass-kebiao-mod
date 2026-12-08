@@ -1,0 +1,100 @@
+package com.gclass.wpatch;
+
+import android.content.Context;
+import android.widget.RemoteViews;
+import android.widget.RemoteViewsService;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** 逐行渲染：课名 / 教室·倒计时 / 开始时刻 + 左侧色条 */
+final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
+
+    private static final String[] BARS = {
+            "widget_bar_blue", "widget_bar_red", "widget_bar_purple", "widget_bar_green", "widget_bar_gold"
+    };
+
+    private final Context ctx;
+    private List<Row> rows = new ArrayList<Row>();
+
+    RowFactory(Context c) {
+        this.ctx = c;
+    }
+
+    @Override
+    public void onCreate() {
+        refresh();
+    }
+
+    @Override
+    public void onDataSetChanged() {
+        refresh();
+    }
+
+    private void refresh() {
+        rows = W.rows(ctx);
+    }
+
+    @Override
+    public void onDestroy() {
+        rows.clear();
+    }
+
+    @Override
+    public int getCount() {
+        return rows.size();
+    }
+
+    @Override
+    public RemoteViews getViewAt(int pos) {
+        if (pos < 0 || pos >= rows.size()) {
+            return null;
+        }
+        int layout = W.layoutId(ctx, "widget_row_item");
+        if (layout == 0) {
+            return null;
+        }
+        RemoteViews v = new RemoteViews(ctx.getPackageName(), layout);
+        Row r = rows.get(pos);
+        long now = System.currentTimeMillis();
+
+        int titleId = W.id(ctx, "item_title");
+        int metaId = W.id(ctx, "item_meta");
+        int timeId = W.id(ctx, "item_time");
+        int barId = W.id(ctx, "item_bar");
+        int cardId = W.id(ctx, "item_card");
+
+        if (titleId != 0) v.setTextViewText(titleId, r.name);
+        if (metaId != 0) v.setTextViewText(metaId, W.rowMeta(ctx, r, now));
+        if (timeId != 0) v.setTextViewText(timeId, W.startText(r));
+        if (cardId != 0) {
+            int card = W.drawableId(ctx, "widget_row_card");
+            if (card != 0) v.setInt(cardId, "setBackgroundResource", card);
+        }
+        if (barId != 0) {
+            int bar = W.drawableId(ctx, BARS[Math.abs(r.color) % BARS.length]);
+            if (bar != 0) v.setInt(barId, "setBackgroundResource", bar);
+        }
+        return v;
+    }
+
+    @Override
+    public RemoteViews getLoadingView() {
+        return null;
+    }
+
+    @Override
+    public int getViewTypeCount() {
+        return 1;
+    }
+
+    @Override
+    public long getItemId(int pos) {
+        return pos;
+    }
+
+    @Override
+    public boolean hasStableIds() {
+        return true;
+    }
+}

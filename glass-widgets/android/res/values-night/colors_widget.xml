@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gc_w_accent">#ff7dd3fc</color>
+    <color name="gc_w_badge">#ffdcdcdc</color>
+    <color name="gc_w_empty">#ff8d96a3</color>
+    <color name="gc_w_hero_room">#ffd2d2d2</color>
+    <color name="gc_w_hero_time">#ff3fdcaa</color>
+    <color name="gc_w_hero_title">#ffffffff</color>
+    <color name="gc_w_meta">#ff98a1ad</color>
+    <color name="gc_w_next_red">#ffff6b6b</color>
+    <color name="gc_w_time">#ffe7eaee</color>
+    <color name="gc_w_title">#ffffffff</color>
+</resources>

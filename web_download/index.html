@@ -1,0 +1,2537 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#050508" />
+  <meta name="description" content="GClass 课刻 · 离线极速课表，一次登录教务统一身份认证，整学期课表与校历 100% 存本机，支持桌面小组件与课前本地提醒。" />
+  <title>GClass 课刻 · ArousX</title>
+  <link rel="icon" type="image/png" href="./app-icon.png?v=2" />
+  <style>
+    :root {
+      --bg: #050508;
+      --surface: #0b0c12;
+      --surface-hover: #10121b;
+      --glass: rgba(32, 30, 42, 0.72);
+      --border: rgba(255, 255, 255, 0.085);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #ededed;
+      --muted: rgba(237, 237, 237, 0.58);
+      --muted-2: rgba(237, 237, 237, 0.38);
+      --accent: #38bdf8;
+      --emerald: #10b981;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    ::selection {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Exact arousx.fun fixed full-viewport WebGL2 Aurora container + vertical gradient scrim */
+    .aurora-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+      background: #050508;
+    }
+
+    #aurora-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .aurora-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0.2) 0%,
+        rgba(5, 5, 8, 0.55) 55%,
+        #050508 100%
+      );
+    }
+
+    /* Subtle coordinate grid matching arousx.fun */
+    .coord-grid {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+      background-size: 48px 48px;
+      mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 32%, rgba(0, 0, 0, 0.85) 68%, rgba(0, 0, 0, 0.35) 100%);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.35) 32%, rgba(0, 0, 0, 0.85) 68%, rgba(0, 0, 0, 0.35) 100%);
+    }
+
+    /* Click spark overlay matching arousx.fun */
+    #spark-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 95;
+    }
+
+    .page-wrap {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Top WeChat/QQ in-app browser banner */
+    .wechat-banner {
+      display: none;
+      background: rgba(56, 189, 248, 0.12);
+      border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+      backdrop-filter: blur(12px);
+      padding: 10px 16px;
+      font-size: 13px;
+      color: #e0f2fe;
+      text-align: center;
+    }
+    .wechat-banner.show {
+      display: block;
+    }
+    .wechat-banner strong {
+      color: #ffffff;
+    }
+
+    /* Floating Glassmorphic Pill Navbar matching arousx.fun */
+    .nav-shell {
+      position: sticky;
+      top: 16px;
+      z-index: 40;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    .navbar {
+      height: 60px;
+      padding: 0 10px 0 18px;
+      border-radius: 18px;
+      background: var(--glass);
+      backdrop-filter: blur(20px) saturate(135%);
+      -webkit-backdrop-filter: blur(20px) saturate(135%);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.42);
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .nav-back {
+      justify-self: start;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: color 0.18s ease;
+    }
+    .nav-back:hover {
+      color: #ffffff;
+    }
+
+    .nav-brand {
+      justify-self: center;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      text-decoration: none;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+    }
+
+    .nav-brand-badge {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 500;
+      color: rgba(237, 237, 237, 0.6);
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .nav-cta {
+      justify-self: end;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 38px;
+      padding: 0 16px;
+      border-radius: 11px;
+      background: #f4f4f5;
+      color: #09090b;
+      font-size: 13.5px;
+      font-weight: 600;
+      text-decoration: none;
+      border: none;
+      cursor: pointer;
+      transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+    .nav-cta:hover {
+      background: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px rgba(255, 255, 255, 0.14);
+    }
+    .nav-cta:active {
+      transform: scale(0.97);
+    }
+
+    /* Container */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Hero Section */
+    .hero {
+      padding: 56px 0 44px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+      gap: 40px;
+      align-items: center;
+      min-height: calc(100svh - 92px);
+    }
+
+    .eyebrow {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      letter-spacing: 0.04em;
+      color: #a1a1a6;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 99px;
+      background: var(--emerald);
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.75);
+    }
+
+    /* Exact arousx.fun interactive wireframe typography stack */
+    .wireframe-stack {
+      margin-left: -4%;
+      width: 104%;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .wf-box {
+      position: relative;
+      width: 100%;
+      touch-action: none;
+    }
+
+    .wf-box-main {
+      height: 134px;
+    }
+
+    .wf-box-sub {
+      height: 74px;
+      margin-top: -12px;
+    }
+
+    .wf-box canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hero-desc {
+      font-size: 15px;
+      line-height: 1.75;
+      color: #a1a1a6;
+      max-width: 520px;
+      margin-top: 12px;
+      margin-bottom: 28px;
+    }
+
+    /* Action Buttons matching arousx.fun */
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      height: 46px;
+      padding: 0 22px;
+      border-radius: 12px;
+      background: #f4f4f5;
+      color: #09090b;
+      font-size: 14.5px;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      cursor: pointer;
+      transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn-primary:hover {
+      background: #ffffff;
+      transform: translateY(-1.5px);
+      box-shadow: 0 10px 30px rgba(255, 255, 255, 0.14);
+    }
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-pill-meta {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(9, 9, 11, 0.09);
+      color: #18181b;
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 46px;
+      padding: 0 20px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.045);
+      color: rgba(244, 244, 245, 0.9);
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.28);
+      transform: translateY(-1px);
+    }
+
+    .spec-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted-2);
+    }
+    .spec-sep {
+      opacity: 0.4;
+    }
+
+    /* Right Interactive Showcase Card matching arousx.fun */
+    .showcase-wrap {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .showcase-card {
+      position: relative;
+      width: 100%;
+      max-width: 400px;
+      padding: 20px 20px 16px;
+      border-radius: 26px;
+      background: linear-gradient(155deg, rgba(24, 24, 38, 0.76), rgba(11, 12, 18, 0.92));
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow:
+        0 28px 70px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09);
+      transform: perspective(1000px) rotateY(-4deg) rotateX(1.5deg);
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.3s ease;
+    }
+    .showcase-card:hover {
+      transform: perspective(1000px) rotateY(0deg) rotateX(0deg);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .showcase-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 14px;
+      padding: 0 2px;
+    }
+
+    .showcase-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(9, 10, 15, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffffff;
+      letter-spacing: 0.01em;
+    }
+
+    .showcase-badge img {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+      display: block;
+    }
+
+    .showcase-tag {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: rgba(237, 237, 237, 0.45);
+    }
+
+    /* Mini Live App Screen */
+    .phone-screen {
+      position: relative;
+      border-radius: 20px;
+      background: #0d111a;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      min-height: 444px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .phone-aurora {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 150px;
+      background:
+        radial-gradient(ellipse 75% 90% at 18% 0%, rgba(16, 185, 129, 0.42), transparent 72%),
+        radial-gradient(ellipse 70% 85% at 62% 0%, rgba(59, 130, 246, 0.42), transparent 72%),
+        radial-gradient(ellipse 55% 65% at 92% 0%, rgba(255, 255, 255, 0.2), transparent 70%);
+      pointer-events: none;
+    }
+
+    .phone-topbar {
+      position: relative;
+      z-index: 2;
+      padding: 13px 15px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .phone-body {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      padding: 4px 14px 14px;
+    }
+
+    .phone-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .phone-h1 {
+      font-size: 18px;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.2;
+    }
+
+    .phone-meta {
+      font-size: 11px;
+      color: rgba(248, 250, 252, 0.56);
+      margin-top: 2px;
+    }
+
+    .mini-rubber {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 2.5px;
+      border-radius: 9px;
+      background: #23252d;
+      width: 96px;
+      flex-shrink: 0;
+    }
+    .mini-rubber-thumb {
+      position: absolute;
+      top: 2.5px;
+      left: 2.5px;
+      width: calc(50% - 2.5px);
+      height: calc(100% - 5px);
+      border-radius: 7px;
+      background: #fafafa;
+      transition: transform 0.26s cubic-bezier(0.22, 1.2, 0.36, 1);
+    }
+    .mini-rubber[data-idx="1"] .mini-rubber-thumb {
+      transform: translateX(100%);
+    }
+    .mini-rubber button {
+      position: relative;
+      z-index: 1;
+      border: none;
+      background: transparent;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 0;
+      cursor: pointer;
+      color: rgba(250, 250, 250, 0.68);
+      transition: color 0.18s ease;
+    }
+    .mini-rubber[data-idx="0"] button:first-of-type,
+    .mini-rubber[data-idx="1"] button:last-of-type {
+      color: #18181b;
+    }
+
+    .mini-hero-card {
+      border-radius: 16px;
+      padding: 15px;
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      margin-bottom: 12px;
+      transition: background 0.35s ease, box-shadow 0.35s ease;
+    }
+    .mini-hero-card.blue {
+      background: linear-gradient(135deg, #162a58 0%, #1d4ed8 54%, #3b82f6 100%);
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.28);
+    }
+    .mini-hero-card.emerald {
+      background: linear-gradient(135deg, #0d3a32 0%, #047857 54%, #10b981 100%);
+      box-shadow: 0 10px 24px rgba(16, 185, 129, 0.26);
+    }
+
+    .mini-pill {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      margin-bottom: 9px;
+    }
+    .mini-course-name {
+      font-size: 16px;
+      font-weight: 800;
+      margin-bottom: 7px;
+    }
+    .mini-course-info {
+      font-size: 11.5px;
+      color: rgba(255, 255, 255, 0.88);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .mini-list-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 11px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      margin-bottom: 8px;
+    }
+    .mini-time {
+      width: 40px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.3;
+    }
+    .mini-time small {
+      display: block;
+      font-size: 9.5px;
+      font-weight: 400;
+      color: rgba(248, 250, 252, 0.48);
+    }
+    .mini-bar {
+      width: 3px;
+      height: 30px;
+      border-radius: 99px;
+      flex-shrink: 0;
+    }
+    .mini-item-text strong {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .mini-item-text span {
+      font-size: 10.5px;
+      color: rgba(248, 250, 252, 0.56);
+    }
+
+    .mini-grid-wrap,
+    .mini-today-wrap {
+      display: none;
+    }
+    .mini-grid-wrap.active,
+    .mini-today-wrap.active {
+      display: block;
+    }
+
+    .mini-week-days {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      margin-bottom: 7px;
+      text-align: center;
+      font-size: 10px;
+      color: rgba(248, 250, 252, 0.55);
+      font-family: var(--mono);
+    }
+    .mini-week-days .today {
+      color: #60a5fa;
+      font-weight: 700;
+    }
+    .mini-week-cells {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      grid-template-rows: repeat(4, 62px);
+      gap: 5px;
+    }
+    .bubble {
+      border-radius: 11px;
+      padding: 6px 5px;
+      font-size: 9.5px;
+      line-height: 1.25;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .bubble small {
+      font-weight: 500;
+      opacity: 0.78;
+      font-size: 8.5px;
+    }
+
+    .phone-nav {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      background: rgba(15, 19, 30, 0.94);
+      padding: 7px 14px;
+      gap: 8px;
+    }
+    .phone-nav button {
+      border: none;
+      background: transparent;
+      color: rgba(248, 250, 252, 0.55);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 0;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .phone-nav button.active {
+      background: rgba(59, 130, 246, 0.22);
+      color: #93c5fd;
+    }
+
+    /* Scroll hint matching arousx.fun */
+    .scroll-cue {
+      display: flex;
+      justify-content: center;
+      padding-bottom: 34px;
+    }
+    .scroll-cue a {
+      font-size: 13px;
+      color: var(--muted-2);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.18s ease;
+    }
+    .scroll-cue a:hover {
+      color: var(--text);
+    }
+
+    /* Section Header */
+    .section {
+      padding: 56px 0;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+
+    .section-index {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted-2);
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+    }
+
+    .section-title {
+      font-size: clamp(24px, 3vw, 32px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .section-note {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    /* Feature Bento Cards */
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .feature-card {
+      position: relative;
+      padding: 26px;
+      border-radius: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      transition: border-color 0.24s ease, transform 0.24s ease, background 0.24s ease;
+    }
+    .feature-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 120px;
+      background: radial-gradient(ellipse 70% 80% at 15% 0%, var(--card-glow, rgba(56, 189, 248, 0.14)), transparent 75%);
+      opacity: 0.65;
+      pointer-events: none;
+      transition: opacity 0.24s ease;
+    }
+    .feature-card:hover {
+      background: var(--surface-hover);
+      border-color: rgba(255, 255, 255, 0.16);
+      transform: translateY(-2px);
+    }
+    .feature-card:hover::before {
+      opacity: 1;
+    }
+
+    .feature-icon {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #f4f4f5;
+      margin-bottom: 18px;
+    }
+
+    .feature-card h3 {
+      position: relative;
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .feature-card p {
+      position: relative;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+
+    /* 3-Step Install Guide */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .step-card {
+      padding: 22px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid var(--border);
+    }
+
+    .step-num {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .step-card h4 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #ffffff;
+    }
+
+    .step-card p {
+      font-size: 13.5px;
+      line-height: 1.62;
+      color: var(--muted);
+    }
+
+    /* Release Panel */
+    .release-panel {
+      padding: 24px 26px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015));
+      border: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 24px;
+      align-items: center;
+    }
+
+    .release-meta {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted-2);
+      margin-bottom: 10px;
+    }
+
+    .release-list {
+      list-style: none;
+      display: grid;
+      gap: 6px;
+    }
+    .release-list li {
+      font-size: 13.5px;
+      color: rgba(237, 237, 237, 0.78);
+      padding-left: 16px;
+      position: relative;
+    }
+    .release-list li::before {
+      content: "—";
+      position: absolute;
+      left: 0;
+      color: var(--accent);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 40px;
+      border-top: 1px solid var(--border);
+      padding: 24px 0 32px;
+    }
+
+    .footer-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted-2);
+    }
+
+    .footer-inner a {
+      color: var(--muted-2);
+      text-decoration: none;
+      transition: color 0.16s ease;
+    }
+    .footer-inner a:hover {
+      color: var(--text);
+    }
+    .footer-left { justify-self: start; }
+    .footer-center { justify-self: center; }
+    .footer-right { justify-self: end; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 380px;
+      padding: 24px;
+      border-radius: 22px;
+      background: #10121b;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72);
+      text-align: center;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .modal-head h3 {
+      font-size: 16px;
+      font-weight: 700;
+    }
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 16px;
+    }
+
+    .qr-box {
+      width: 200px;
+      height: 200px;
+      margin: 0 auto 14px;
+      padding: 10px;
+      border-radius: 16px;
+      background: #ffffff;
+    }
+    .qr-box svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .modal-sub {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.55;
+      margin-bottom: 16px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%) translateY(16px);
+      z-index: 90;
+      padding: 11px 18px;
+      border-radius: 12px;
+      background: rgba(24, 24, 34, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-size: 13.5px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding: 36px 0 32px;
+        min-height: auto;
+        gap: 32px;
+      }
+      .showcase-card {
+        transform: none;
+        max-width: 390px;
+      }
+      .feature-grid,
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+      .release-panel {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .nav-shell {
+        top: 10px;
+        padding: 0 12px;
+      }
+      .navbar {
+        height: 54px;
+        padding: 0 8px 0 14px;
+      }
+      .nav-back span,
+      .nav-brand-badge {
+        display: none;
+      }
+      .container {
+        padding: 0 18px;
+      }
+      .wf-box-main {
+        height: 98px;
+      }
+      .wf-box-sub {
+        height: 56px;
+        margin-top: -8px;
+      }
+      .cta-row {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .footer-inner {
+        grid-template-columns: 1fr;
+        text-align: center;
+        gap: 8px;
+      }
+      .footer-left, .footer-center, .footer-right {
+        justify-self: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Exact arousx.fun WebGL2 Aurora backdrop -->
+  <div class="aurora-layer" aria-hidden="true">
+    <canvas id="aurora-canvas"></canvas>
+    <div class="aurora-scrim"></div>
+  </div>
+  <div class="coord-grid" aria-hidden="true"></div>
+  <canvas id="spark-canvas" aria-hidden="true"></canvas>
+
+  <div class="page-wrap">
+    <div id="wechat-banner" class="wechat-banner">
+      检测到微信 / QQ 内置浏览器：请点击右上角 <strong>⋯</strong> 选择 <strong>「在浏览器中打开」</strong> 以正常下载 APK 安装包
+    </div>
+
+    <div class="nav-shell">
+      <header class="navbar">
+        <a class="nav-back" href="https://arousx.fun/">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+          <span>返回主页</span>
+        </a>
+
+        <a class="nav-brand" href="#top">
+          <svg width="24" height="24" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <rect x="1" y="1" width="34" height="34" rx="9" fill="#0b0e17" stroke="rgba(255,255,255,0.22)" stroke-width="1.3"/>
+            <path d="M9.5 26.5L17.2 9.5C17.5 8.8 18.5 8.8 18.8 9.5L26.5 26.5" stroke="#ededed" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12.2 21.5L18 16.2L23.8 21.5" stroke="#38bdf8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>ArousX</span>
+          <span class="nav-brand-badge">/ GClass 课刻</span>
+        </a>
+
+        <button class="nav-cta" type="button" data-download-trigger>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>下载 APK</span>
+        </button>
+      </header>
+    </div>
+
+    <main id="top" class="container">
+      <section class="hero">
+        <div>
+          <div class="eyebrow">
+            <span class="status-dot"></span>
+            <span id="eyebrow-meta">GClass · 课刻 · v1.0.0 · 2026</span>
+          </div>
+
+          <h1 class="sr-only">GClass 课刻 离线极速课表</h1>
+          <div class="wireframe-stack">
+            <div id="wf-title" class="wf-box wf-box-main" aria-hidden="true">
+              <canvas></canvas>
+            </div>
+            <div id="wf-subtitle" class="wf-box wf-box-sub" aria-hidden="true">
+              <canvas></canvas>
+            </div>
+          </div>
+
+          <p class="hero-desc">
+            GClass 课刻 — 专为校园日常打造的离线极速课表。首次登录教务统一身份认证自动同步整学期课表与校历，数据 100% 存在本机，不上传账号密码，断网照样一秒打开今日课程。
+          </p>
+
+          <div class="cta-row">
+            <button id="main-download-btn" class="btn-primary" type="button" data-download-trigger>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>下载 Android 安装包</span>
+              <span id="apk-size-pill" class="btn-pill-meta">v1.0.0</span>
+            </button>
+
+            <button id="qr-btn" class="btn-secondary" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M20 14v3h-1"/><path d="M14 20h6"/></svg>
+              <span>手机扫码下载</span>
+            </button>
+          </div>
+
+          <div class="spec-strip">
+            <span id="spec-version">v1.0.0</span>
+            <span class="spec-sep">·</span>
+            <span id="spec-os">Android 7.0+</span>
+            <span class="spec-sep">·</span>
+            <span>纯本机离线</span>
+            <span class="spec-sep">·</span>
+            <span id="spec-date">2026-12-06 更新</span>
+          </div>
+        </div>
+
+        <div class="showcase-wrap">
+          <div class="showcase-card">
+            <div class="phone-screen" aria-label="GClass 课刻交互预览">
+              <div class="phone-aurora"></div>
+
+              <div class="phone-topbar">
+                <span>GClass 课刻</span>
+                <span style="font-family:var(--mono);font-size:10.5px;color:rgba(248,250,252,0.55)">可点击体验</span>
+              </div>
+
+              <div class="phone-body">
+                <div id="preview-today" class="mini-today-wrap active">
+                  <div class="phone-head-row">
+                    <div>
+                      <div id="preview-day-title" class="phone-h1">今日课程</div>
+                      <div id="preview-day-meta" class="phone-meta">第 14 周 · 周一 · 离线已缓存</div>
+                    </div>
+                    <div id="mini-rubber" class="mini-rubber" data-idx="0">
+                      <div class="mini-rubber-thumb"></div>
+                      <button type="button" data-day="0">今天</button>
+                      <button type="button" data-day="1">明天</button>
+                    </div>
+                  </div>
+
+                  <div id="preview-hero-card" class="mini-hero-card blue">
+                    <div id="preview-badge" class="mini-pill">下一节课 · 18 分钟后</div>
+                    <div id="preview-name" class="mini-course-name">前端开发技术 (JsJq)</div>
+                    <div class="mini-course-info">
+                      <span id="preview-loc">明辨楼 302 软件体系架构设计实训室</span>
+                      <span id="preview-time">08:00 - 09:40 · 1-2节 · 郭源</span>
+                    </div>
+                  </div>
+
+                  <div id="preview-list">
+                    <div class="mini-list-item">
+                      <div class="mini-time">10:00<small>11:40</small></div>
+                      <div class="mini-bar" style="background:#38bdf8"></div>
+                      <div class="mini-item-text">
+                        <strong>Java Web 应用开发</strong>
+                        <span>明辨楼 504 · 3-4节</span>
+                      </div>
+                    </div>
+                    <div class="mini-list-item">
+                      <div class="mini-time">14:30<small>16:10</small></div>
+                      <div class="mini-bar" style="background:#a78bfa"></div>
+                      <div class="mini-item-text">
+                        <strong>数据库原理与应用</strong>
+                        <span>笃行楼 208 · 5-6节</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="preview-week" class="mini-grid-wrap">
+                  <div class="phone-head-row" style="margin-bottom:10px">
+                    <div>
+                      <div class="phone-h1">第 14 周课表</div>
+                      <div class="phone-meta">同课名全周同色 · 气泡网格</div>
+                    </div>
+                  </div>
+                  <div class="mini-week-days">
+                    <span class="today">一</span>
+                    <span>二</span>
+                    <span>三</span>
+                    <span>四</span>
+                    <span>五</span>
+                  </div>
+                  <div class="mini-week-cells">
+                    <div class="bubble" style="grid-column:1;grid-row:1/3;background:rgba(59,130,246,0.22);color:#93c5fd">
+                      <span>前端开发技术</span><small>明辨302</small>
+                    </div>
+                    <div class="bubble" style="grid-column:2;grid-row:1/2;background:rgba(16,185,129,0.22);color:#6ee7b7">
+                      <span>高等数学A</span><small>励志201</small>
+                    </div>
+                    <div class="bubble" style="grid-column:3;grid-row:2/4;background:rgba(168,85,247,0.22);color:#d8b4fe">
+                      <span>数据库原理</span><small>笃行208</small>
+                    </div>
+                    <div class="bubble" style="grid-column:4;grid-row:1/3;background:rgba(59,130,246,0.22);color:#93c5fd">
+                      <span>前端开发技术</span><small>明辨302</small>
+                    </div>
+                    <div class="bubble" style="grid-column:5;grid-row:2/3;background:rgba(245,158,11,0.22);color:#fcd34d">
+                      <span>软件测试实训</span><small>实训405</small>
+                    </div>
+                    <div class="bubble" style="grid-column:1;grid-row:3/4;background:rgba(14,165,233,0.22);color:#7dd3fc">
+                      <span>Java Web</span><small>明辨504</small>
+                    </div>
+                    <div class="bubble" style="grid-column:2;grid-row:3/5;background:rgba(244,63,94,0.22);color:#fda4af">
+                      <span>UI 交互设计</span><small>艺术306</small>
+                    </div>
+                    <div class="bubble" style="grid-column:4;grid-row:3/5;background:rgba(16,185,129,0.22);color:#6ee7b7">
+                      <span>高等数学A</span><small>励志201</small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="phone-nav">
+                <button type="button" class="active" data-tab="today">今日</button>
+                <button type="button" data-tab="week">周课表</button>
+              </div>
+            </div>
+
+            <div class="showcase-footer">
+              <div class="showcase-badge">
+                <img src="./app-icon.png?v=2" alt="GClass 课刻 图标" />
+                <span>GClass 课刻</span>
+              </div>
+              <span class="showcase-tag">Flutter · Material 3</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="scroll-cue">
+        <a href="#features">向下滑动查看功能与安装指引 ↓</a>
+      </div>
+
+      <section id="features" class="section">
+        <div class="section-head">
+          <div>
+            <div class="section-index">01 · Core Highlights</div>
+            <h2 class="section-title">为什么更好用</h2>
+          </div>
+          <div class="section-note">告别教务系统层层点击与反复掉线</div>
+        </div>
+
+        <div class="feature-grid">
+          <article class="feature-card" style="--card-glow: rgba(59, 130, 246, 0.18);">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            </div>
+            <h3>今日优先 · 秒看下一节</h3>
+            <p>打开 App 直接呈现当前或下一节课的教室与倒计时，卡片随课程颜色动态渐变；当天课程结束后自动切换明天早课预告。</p>
+          </article>
+
+          <article class="feature-card" style="--card-glow: rgba(16, 185, 129, 0.18);">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            </div>
+            <h3>气泡周课表 · 重修一键免听</h3>
+            <p>同一门课全周自动统一色彩，不同课绝不撞色；支持手动加课与微调，重修撞课可一键标记整门免听并在后续刷新中保持生效。</p>
+          </article>
+
+          <article class="feature-card" style="--card-glow: rgba(139, 92, 246, 0.18);">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            </div>
+            <h3>原生桌面小组件 · 离线提醒</h3>
+            <p>自带 2×2 与 4×2 桌面小组件，不用打开 App 也能直接看到下一节教室；支持提前 10 / 15 / 20 / 30 分钟本地推送提醒。</p>
+          </article>
+
+          <article class="feature-card" style="--card-glow: rgba(56, 189, 248, 0.18);">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>仅连学校官网 · 100% 本机存储</h3>
+            <p>账号密码只在内置官方网页完成统一身份认证，绝不经第三方服务器中转或留存；整学期课表与校历保存在手机本地，无网照样秒开。</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="install" class="section">
+        <div class="section-head">
+          <div>
+            <div class="section-index">02 · Quick Setup</div>
+            <h2 class="section-title">3 步完成安装与同步</h2>
+          </div>
+          <div class="section-note">微信或 QQ 内打开请先切到系统浏览器</div>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">STEP 01</div>
+            <h4>下载并安装 APK</h4>
+            <p>点击页面任意「下载 Android 安装包」按钮。因未上架应用商店，若华为/小米/OPPO/vivo 弹出未知来源提示，选择「允许 / 继续安装」即可。</p>
+          </div>
+
+          <div class="step-card">
+            <div class="step-num">STEP 02</div>
+            <h4>一次登录自动同步</h4>
+            <p>打开 App 点击「一键登录并同步教务课表」，按 3 步设好课前提醒后登录学校统一身份认证，后台会自动抓回整学期课表与校历。</p>
+          </div>
+
+          <div class="step-card">
+            <div class="step-num">STEP 03</div>
+            <h4>添加桌面小组件</h4>
+            <p>同步完即可彻底离线使用。回到手机桌面双指捏合或长按空白处，在「小组件」里找到「GClass 课刻」拖到桌面即可。</p>
+          </div>
+        </div>
+
+        <div class="release-panel">
+          <div>
+            <div id="release-meta" class="release-meta">RELEASE v1.0.0 · 2026-12-06 · ANDROID APK</div>
+            <ul id="release-notes" class="release-list">
+              <li>今日优先主页 + 动态课程渐变 Hero 卡片与上课倒计时</li>
+              <li>气泡周课表（同课名全周同色）+ 重修撞课一键整门免听</li>
+              <li>内置 2×2 / 4×2 桌面小组件与离线课前本地提醒</li>
+              <li>支持远程热更新教务解析规则，换学期免重装</li>
+            </ul>
+          </div>
+          <div>
+            <button class="btn-primary" type="button" data-download-trigger>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>立即下载安装包</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="footer-inner">
+        <div class="footer-left">ArousX © 2026</div>
+        <div class="footer-center"><a href="https://arousx.fun/">arousx.fun</a></div>
+        <div class="footer-right"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026199230号-1</a></div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- QR Code Modal -->
+  <div id="qr-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="qr-title">手机扫码打开下载页</h3>
+        <button class="modal-close" type="button" data-close-modal aria-label="关闭">×</button>
+      </div>
+      <div class="qr-box">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><path fill="#ffffff" d="M0 0h29v29H0z"/><path stroke="#000000" d="M2 2.5h7m1 0h1m3 0h1m1 0h1m3 0h7M2 3.5h1m5 0h1m2 0h1m1 0h4m1 0h1m1 0h1m5 0h1M2 4.5h1m1 0h3m1 0h1m1 0h2m3 0h3m2 0h1m1 0h3m1 0h1M2 5.5h1m1 0h3m1 0h1m2 0h1m1 0h3m2 0h1m1 0h1m1 0h3m1 0h1M2 6.5h1m1 0h3m1 0h1m2 0h3m2 0h1m3 0h1m1 0h3m1 0h1M2 7.5h1m5 0h1m1 0h2m2 0h3m3 0h1m5 0h1M2 8.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M14 9.5h1m1 0h3M2 10.5h1m1 0h1m3 0h2m2 0h1m1 0h1m2 0h2m2 0h1m2 0h1m1 0h1M3 11.5h2m2 0h1m2 0h1m1 0h4m1 0h5m1 0h1m1 0h2M4 12.5h3m1 0h1m1 0h1m2 0h2m1 0h5m1 0h3m1 0h1M3 13.5h4m3 0h3m1 0h1m1 0h3m1 0h1m2 0h1M2 14.5h1m4 0h2m1 0h1m1 0h1m1 0h1m3 0h1m1 0h2m4 0h1M4 15.5h1m1 0h1m2 0h1m7 0h1m2 0h2m3 0h2M2 16.5h3m1 0h4m1 0h1m1 0h1m1 0h1m1 0h2m4 0h2m1 0h1M5 17.5h1m5 0h1m1 0h2m1 0h1m2 0h5M2 18.5h5m1 0h3m3 0h1m3 0h5m2 0h1M10 19.5h1m2 0h1m3 0h2m3 0h1m3 0h1M2 20.5h7m1 0h2m1 0h1m2 0h1m1 0h1m1 0h1m1 0h1m3 0h1M2 21.5h1m5 0h1m3 0h3m2 0h2m3 0h1m3 0h1M2 22.5h1m1 0h3m1 0h1m3 0h1m1 0h1m2 0h6m2 0h1M2 23.5h1m1 0h3m1 0h1m2 0h5m1 0h3m2 0h1m1 0h2M2 24.5h1m1 0h3m1 0h1m1 0h4m1 0h4m2 0h3m1 0h2M2 25.5h1m5 0h1m2 0h2m3 0h4m1 0h2M2 26.5h7m1 0h1m1 0h3m3 0h1m1 0h1m2 0h1m2 0h1"/></svg>
+      </div>
+      <p class="modal-sub">
+        用 Android 手机自带浏览器或相机扫码访问<br/>
+        <span style="font-family:var(--mono);color:#ededed">https://arousx.fun/kebiao/</span>
+      </p>
+      <button id="copy-link-btn" class="btn-secondary" style="width:100%" type="button">复制页面链接</button>
+    </div>
+  </div>
+
+  <!-- WeChat / QQ Open-In-Browser Modal -->
+  <div id="wechat-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wx-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="wx-title">请在系统浏览器中下载</h3>
+        <button class="modal-close" type="button" data-close-modal aria-label="关闭">×</button>
+      </div>
+      <p class="modal-sub" style="text-align:left">
+        微信 / QQ 内置浏览器会拦截 <code style="color:#fff">.apk</code> 安装包下载：<br/><br/>
+        1. 点击屏幕右上角 <strong style="color:#fff">⋯</strong> 菜单<br/>
+        2. 选择 <strong style="color:#fff">「在浏览器中打开」</strong><br/>
+        3. 回到本页点击下载即可顺利安装
+      </p>
+      <button id="wx-copy-btn" class="btn-primary" style="width:100%" type="button">复制下载页链接</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // 1. EXACT arousx.fun WebGL2 Aurora Engine (ported directly from main site)
+      // =========================================================================
+      function mountAurora(canvas, cfg) {
+        const MAX_STOPS = 5;
+        const MAX_LAYERS = 3;
+        const INTRO_SECONDS = 2.4;
+
+        const VERT = `#version 300 es
+in vec2 aPosition;
+void main() {
+  gl_Position = vec4(aPosition, 0.0, 1.0);
+}`;
+
+        const FRAG = `#version 300 es
+precision highp float;
+precision highp int;
+uniform vec2 uResolution;
+uniform float uTime;
+uniform vec3 uStops[${MAX_STOPS}];
+uniform int uStopCount;
+uniform float uAmplitude;
+uniform float uBlend;
+uniform float uHeight;
+uniform float uScale;
+uniform float uGlow;
+uniform float uBrightness;
+uniform int uLayers;
+uniform float uFlip;
+uniform vec3 uPointer;
+uniform float uReveal;
+uniform float uOpacity;
+uniform float uLightMode;
+out vec4 outColor;
+
+vec3 permute(vec3 x) {
+  return mod(((x * 34.0) + 1.0) * x, 289.0);
+}
+
+float snoise(vec2 v) {
+  const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+  vec2 i = floor(v + dot(v, C.yy));
+  vec2 x0 = v - i + dot(i, C.xx);
+  vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  vec4 x12 = x0.xyxy + C.xxzz;
+  x12.xy -= i1;
+  i = mod(i, 289.0);
+  vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+  vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+  m = m * m;
+  m = m * m;
+  vec3 x = 2.0 * fract(p * C.www) - 1.0;
+  vec3 h = abs(x) - 0.5;
+  vec3 ox = floor(x + 0.5);
+  vec3 a0 = x - ox;
+  m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+  vec3 g;
+  g.x = a0.x * x0.x + h.x * x0.y;
+  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+  return 130.0 * dot(m, g);
+}
+
+float smootherstep(float edge0, float edge1, float x) {
+  float t = clamp((x - edge0) / (edge1 - edge0), 0.0, 1.0);
+  return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
+}
+
+vec3 oklabToLinear(vec3 c) {
+  float l = c.x + 0.3963377774 * c.y + 0.2158037573 * c.z;
+  float m = c.x - 0.1055613458 * c.y - 0.0638541728 * c.z;
+  float s = c.x - 0.0894841775 * c.y - 1.2914855480 * c.z;
+  l = l * l * l;
+  m = m * m * m;
+  s = s * s * s;
+  return vec3(
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+  );
+}
+
+vec3 toSrgb(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+vec3 ramp(float t) {
+  float x = clamp(t, 0.0, 1.0) * float(uStopCount - 1);
+  int i = int(min(floor(x), float(uStopCount - 2)));
+  float f = x - float(i);
+  f = f * f * (3.0 - 2.0 * f);
+  vec3 lch = mix(uStops[i], uStops[i + 1], f);
+  lch.x = mix(lch.x, min(lch.x, 0.7), uLightMode);
+  return toSrgb(oklabToLinear(vec3(lch.x, lch.y * cos(lch.z), lch.y * sin(lch.z))));
+}
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+void main() {
+  vec2 frag = gl_FragCoord.xy;
+  float y = 1.0 - frag.y / uResolution.y;
+  y = mix(y, 1.0 - y, uFlip);
+  float u = frag.x / uResolution.x;
+  float X = (frag.x - uResolution.x * 0.5) / uResolution.y;
+  float t = uTime;
+  float reach = uPointer.z * exp(-pow((X - uPointer.x) / 0.38, 2.0));
+
+  vec3 glow = vec3(0.0);
+  float cover = 0.0;
+  for (int k = 0; k < ${MAX_LAYERS}; k++) {
+    if (k >= uLayers) break;
+    float layer = float(k);
+    float seed = layer * 13.7;
+    float pace = t * (1.0 - layer * 0.18);
+    float warp = snoise(vec2(X * 0.45 * uScale + pace * 0.02 + seed, pace * 0.05 + seed));
+    float wave = snoise(vec2(X * 0.75 * uScale + warp * 0.35 - pace * 0.03 + seed, pace * 0.07 - seed)) * 0.72
+      + snoise(vec2(X * 1.6 * uScale + warp * 0.5 + pace * 0.04 - seed, pace * 0.1 + seed * 0.5)) * 0.28;
+    float hem = uHeight + layer * 0.07 + wave * 0.15 * uAmplitude;
+    hem += reach * 0.08 * (layer < 0.5 ? 1.0 : 0.4);
+    hem = mix(-0.25, hem, uReveal);
+
+    float soft = (0.04 + uBlend * 0.16) * (1.0 + layer * 0.9);
+    float rise = hem - y;
+    float low = -soft - uGlow * 0.14;
+    float high = 0.26 + soft * 0.6;
+    float body = pow(smootherstep(low, high, rise), 1.5 + uGlow * 0.6);
+    float lobes = 0.86 + 0.14 * snoise(vec2(X * 0.9 * uScale - pace * 0.025 + seed, y * 0.3 + pace * 0.04));
+    float alpha = body * lobes * (layer < 0.5 ? 1.0 : 0.32 / layer);
+    alpha = clamp(alpha * (1.0 + reach * 0.25 * smootherstep(0.9, 0.0, abs(y - hem))), 0.0, 1.0);
+
+    vec3 tint = ramp(u + 0.05 * sin(pace * 0.08 + layer * 2.3) + layer * 0.1 + max(rise, 0.0) * 0.05);
+    glow = 1.0 - (1.0 - glow) * (1.0 - tint * alpha);
+    cover = 1.0 - (1.0 - cover) * (1.0 - alpha);
+  }
+
+  float fade = smootherstep(0.0, 0.7, uReveal) * uOpacity;
+  float strength = clamp(uBrightness, 0.0, 2.0);
+  glow *= fade * min(strength, 1.0);
+  cover *= fade * min(strength, 1.0);
+  glow = 1.0 - pow(1.0 - glow, vec3(max(strength, 1.0)));
+  float dither = (hash(frag) - 0.5) / 255.0;
+  outColor = vec4(glow + dither, clamp(cover + dither, 0.0, 1.0));
+}`;
+
+        const gl = canvas.getContext('webgl2', {
+          alpha: true,
+          premultipliedAlpha: true,
+          antialias: false,
+          depth: false,
+          stencil: false
+        });
+        if (!gl) return;
+
+        const compile = (type, src) => {
+          const sh = gl.createShader(type);
+          if (!sh) return null;
+          gl.shaderSource(sh, src);
+          gl.compileShader(sh);
+          if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+            gl.deleteShader(sh);
+            return null;
+          }
+          return sh;
+        };
+
+        const vs = compile(gl.VERTEX_SHADER, VERT);
+        const fs = compile(gl.FRAGMENT_SHADER, FRAG);
+        const prog = gl.createProgram();
+        if (!vs || !fs || !prog) return;
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.bindAttribLocation(prog, 0, 'aPosition');
+        gl.linkProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+
+        const uniforms = {};
+        const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+        for (let i = 0; i < count; i++) {
+          const info = gl.getActiveUniform(prog, i);
+          if (info) uniforms[info.name.replace('[0]', '')] = gl.getUniformLocation(prog, info.name);
+        }
+
+        const buf = gl.createBuffer();
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+        const colorCtx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const parseRgb = (hex) => {
+          colorCtx.clearRect(0, 0, 1, 1);
+          colorCtx.fillStyle = '#ffffff';
+          colorCtx.fillStyle = hex;
+          colorCtx.fillRect(0, 0, 1, 1);
+          const [r, g, b] = colorCtx.getImageData(0, 0, 1, 1).data;
+          return [r / 255, g / 255, b / 255];
+        };
+
+        const rgbToOklch = (rgb) => {
+          const [r, g, b] = rgb.map(v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+          const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+          const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+          const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+          const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+          const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+          const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+          return [L, Math.hypot(A, B), Math.atan2(B, A)];
+        };
+
+        const unwrapHues = (stops) => {
+          const first = stops.findIndex(s => s[1] > 0.02);
+          let prev = first === -1 ? 0 : stops[first][2];
+          return stops.map(s => {
+            let h = s[1] > 0.02 ? s[2] : prev;
+            while (h - prev > Math.PI) h -= Math.PI * 2;
+            while (h - prev < -Math.PI) h += Math.PI * 2;
+            prev = h;
+            return [s[0], s[1], h];
+          });
+        };
+
+        const stopsArray = new Float32Array(MAX_STOPS * 3);
+        unwrapHues(cfg.colorStops.map(c => rgbToOklch(parseRgb(c)))).forEach((v, idx) => {
+          stopsArray.set(v, idx * 3);
+        });
+
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const st = { clock: 0, reveal: cfg.intro && !reduceMotion ? 0 : 1 };
+        let lastTs = 0;
+
+        const resize = () => {
+          const dpr = cfg.dpr || Math.min(window.devicePixelRatio || 1, 1.5);
+          canvas.width = Math.max(1, Math.round(window.innerWidth * dpr));
+          canvas.height = Math.max(1, Math.round(window.innerHeight * dpr));
+        };
+        resize();
+        window.addEventListener('resize', resize, { passive: true });
+
+        const render = () => {
+          gl.viewport(0, 0, canvas.width, canvas.height);
+          gl.useProgram(prog);
+          gl.bindVertexArray(vao);
+          gl.uniform2f(uniforms.uResolution, canvas.width, canvas.height);
+          gl.uniform1f(uniforms.uTime, st.clock);
+          gl.uniform3fv(uniforms.uStops, stopsArray);
+          gl.uniform1i(uniforms.uStopCount, cfg.colorStops.length);
+          gl.uniform1f(uniforms.uAmplitude, cfg.amplitude);
+          gl.uniform1f(uniforms.uBlend, cfg.blend);
+          gl.uniform1f(uniforms.uHeight, cfg.height);
+          gl.uniform1f(uniforms.uScale, cfg.scale);
+          gl.uniform1f(uniforms.uGlow, cfg.glow);
+          gl.uniform1f(uniforms.uBrightness, cfg.brightness);
+          gl.uniform1i(uniforms.uLayers, cfg.layers);
+          gl.uniform1f(uniforms.uFlip, 0);
+          gl.uniform3f(uniforms.uPointer, 0, 0.5, 0);
+          gl.uniform1f(uniforms.uReveal, 1 - Math.pow(1 - st.reveal, 3));
+          gl.uniform1f(uniforms.uOpacity, cfg.opacity);
+          gl.uniform1f(uniforms.uLightMode, 0);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        };
+
+        const tick = (ts) => {
+          if (document.hidden) {
+            lastTs = 0;
+            requestAnimationFrame(tick);
+            return;
+          }
+          const dt = lastTs ? Math.min(0.05, Math.max(0.0005, (ts - lastTs) / 1000)) : 1 / 60;
+          lastTs = ts;
+          if (!reduceMotion) {
+            st.clock += dt * cfg.speed;
+            if (st.reveal < 1) st.reveal = Math.min(1, st.reveal + dt / INTRO_SECONDS);
+          }
+          render();
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }
+
+      // Exact main-site parameters: colorStops=['#5227FF','#7cff67','#38bdf8'], amplitude=1.1, blend=0.55, speed=0.9, opacity=0.75, layers=1
+      mountAurora(document.getElementById('aurora-canvas'), {
+        colorStops: ['#5227FF', '#7cff67', '#38bdf8'],
+        amplitude: 1.1,
+        blend: 0.55,
+        speed: 0.9,
+        height: 0.45,
+        scale: 1,
+        glow: 0.6,
+        brightness: 1,
+        layers: 1,
+        opacity: 0.75,
+        intro: true,
+        dpr: 0.4
+      });
+
+      // =========================================================================
+      // 2. EXACT arousx.fun Interactive CAD Wireframe Text Engine (Ar component)
+      // =========================================================================
+      function mountWireframeText(container, opts) {
+        const canvas = container.querySelector('canvas');
+        const ctx = canvas.getContext('2d');
+        const scratch = document.createElement('canvas');
+        const sctx = scratch.getContext('2d');
+        if (!ctx || !sctx) return;
+
+        const cfg = Object.assign({
+          text: '广工商课表',
+          fontFamily: "'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+          fontWeight: 700,
+          fontSize: 108,
+          letterSpacing: 0.01,
+          color: '#ffffff',
+          accentColor: '#ffffff',
+          align: 'left',
+          dashLength: 4,
+          dashGap: 2,
+          strokeWidth: 1.5,
+          lineStyle: 'dashed',
+          reveal: 'letter',
+          specks: 15,
+          selection: true,
+          labels: true,
+          draggable: true,
+          bounce: 0.4,
+          sweep: true,
+          speed: 1,
+          clickKick: true
+        }, opts);
+
+        const MONO = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        const SPRING_K = 320;
+        const WAVE_DECAY = 0.62;
+        const damp = (cur, target, dt, tau) => cur + (target - cur) * (1 - Math.exp(-dt / tau));
+        const clamp01 = (v) => Math.min(1, Math.max(0, Number(v) || 0));
+        const hash = (...nums) => {
+          let h = 0x811c9dc5;
+          for (const n of nums) {
+            h = Math.imul(h ^ (n | 0), 16777619);
+            h ^= h >>> 13;
+            h = Math.imul(h, 0x5bd1e995);
+            h ^= h >>> 15;
+          }
+          return (h >>> 0) / 4294967296;
+        };
+        const fmtDelta = (v) => (v > 0 ? `+${v}` : v < 0 ? `−${-v}` : '0');
+
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        let W = 1, H = 1, dpr = 1;
+        let rafId = 0, timerId = 0, lastTs = performance.now();
+        let visible = true, dirtySize = true, layoutKey = '', layout = null;
+        let glyphs = [];
+        let sweepClock = 0, timeClock = 0, hadFocus = false;
+        let dragIdx = -1, curCursor = '';
+        let kicks = [];
+        const downInfo = { x: 0, y: 0, time: 0, index: -1 };
+        const pointer = { x: 0, y: 0, inside: false };
+        const dragOrigin = { x: 0, y: 0 };
+        const smoothPtr = { x: 0, y: 0 };
+        const box = { x1: 0, y1: 0, x2: 0, y2: 0, alpha: 0, index: -1 };
+
+        const fontStr = (size) => `${cfg.fontWeight} ${size}px ${cfg.fontFamily}`;
+        const setFont = (c, size) => {
+          c.font = fontStr(size);
+          if ('letterSpacing' in c) c.letterSpacing = `${cfg.letterSpacing * size}px`;
+          c.textAlign = 'left';
+          c.textBaseline = 'alphabetic';
+        };
+
+        const rasterGlyph = (metrics, g, dashed) => {
+          const pad = Math.ceil(cfg.strokeWidth * 2 + 4);
+          const left = g.box.x1 - pad;
+          const top = g.box.y1 - pad;
+          const bw = g.box.x2 - g.box.x1 + pad * 2;
+          const bh = g.box.y2 - g.box.y1 + pad * 2;
+          const off = document.createElement('canvas');
+          off.width = Math.max(1, Math.ceil(bw * dpr));
+          off.height = Math.max(1, Math.ceil(bh * dpr));
+          const oc = off.getContext('2d');
+          if (oc) {
+            oc.setTransform(dpr, 0, 0, dpr, -left * dpr, -top * dpr);
+            setFont(oc, metrics.size);
+            if (dashed) {
+              oc.lineJoin = 'round';
+              oc.lineWidth = cfg.strokeWidth * 2;
+              oc.lineCap = 'butt';
+              oc.strokeStyle = cfg.color;
+              if (cfg.lineStyle !== 'solid') {
+                oc.setLineDash([Math.max(1, cfg.dashLength), Math.max(1, cfg.dashGap)]);
+              }
+              oc.strokeText(g.char, g.x, metrics.baseline);
+              oc.setLineDash([]);
+              oc.globalCompositeOperation = 'destination-out';
+              oc.fillStyle = '#000000';
+              oc.fillText(g.char, g.x, metrics.baseline);
+              oc.globalCompositeOperation = 'source-over';
+            } else {
+              oc.fillStyle = cfg.color;
+              oc.fillText(g.char, g.x, metrics.baseline);
+            }
+          }
+          return { image: off, left, top };
+        };
+
+        const buildLayout = () => {
+          const key = [cfg.text, cfg.fontSize, cfg.align, W, H, dpr].join('|');
+          if (key === layoutKey && layout) return layout;
+          layoutKey = key;
+
+          setFont(sctx, cfg.fontSize);
+          let m = sctx.measureText(cfg.text);
+          const maxH = cfg.labels ? Math.max(H * 0.5, H - 42) : H * 0.66;
+          const scale = Math.min(
+            1,
+            (W * 0.92) / Math.max(m.actualBoundingBoxLeft + m.actualBoundingBoxRight, 1),
+            maxH / Math.max(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, 1)
+          );
+          const size = cfg.fontSize * scale;
+          setFont(sctx, size);
+          m = sctx.measureText(cfg.text);
+
+          const textW = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+          const textH = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
+          const padX = W * 0.04;
+          const startX = (cfg.align === 'left' ? padX : cfg.align === 'right' ? W - padX - textW : (W - textW) / 2) + m.actualBoundingBoxLeft;
+          const yShift = cfg.labels ? 7 : 0;
+          const baseline = (H - textH) / 2 + yShift + m.actualBoundingBoxAscent;
+          const top = baseline - m.actualBoundingBoxAscent;
+          const bottom = baseline + m.actualBoundingBoxDescent;
+
+          const nextLayout = {
+            size,
+            baseline,
+            left: startX - m.actualBoundingBoxLeft,
+            right: startX + m.actualBoundingBoxRight,
+            top,
+            bottom
+          };
+          layout = nextLayout;
+
+          const prev = glyphs;
+          glyphs = [];
+          let acc = '';
+          Array.from(cfg.text).forEach((ch, idx) => {
+            acc += ch;
+            const gm = sctx.measureText(ch);
+            const gx = startX + sctx.measureText(acc).width - gm.width;
+            if (!ch.trim()) return;
+            const gBase = {
+              char: ch,
+              x: gx,
+              box: {
+                x1: gx - gm.actualBoundingBoxLeft,
+                y1: baseline - gm.actualBoundingBoxAscent,
+                x2: gx + gm.actualBoundingBoxRight,
+                y2: baseline + gm.actualBoundingBoxDescent
+              }
+            };
+            const old = prev[glyphs.length];
+            const keep = old && old.char === ch && old.index === idx;
+            glyphs.push({
+              ...gBase,
+              offset: keep ? old.offset : { x: 0, y: 0 },
+              velocity: keep ? old.velocity : { x: 0, y: 0 },
+              outline: keep ? old.outline : 0,
+              index: idx,
+              fill: rasterGlyph(nextLayout, gBase, false),
+              dashes: rasterGlyph(nextLayout, gBase, true)
+            });
+          });
+          return nextLayout;
+        };
+
+        const hitTest = (px, py) => {
+          if (!layout || py < layout.top - 24 || py > layout.bottom + 24) return -1;
+          let best = -1, bestD = Infinity;
+          glyphs.forEach((g, idx) => {
+            const x1 = g.box.x1 + g.offset.x;
+            const x2 = g.box.x2 + g.offset.x;
+            const dist = px < x1 ? x1 - px : px > x2 ? px - x2 : 0;
+            if (dist < bestD) { bestD = dist; best = idx; }
+          });
+          return bestD < 28 ? best : -1;
+        };
+
+        const drawSprite = (sprite, ox, oy) => {
+          ctx.drawImage(sprite.image, Math.round((sprite.left + ox) * dpr), Math.round((sprite.top + oy) * dpr));
+        };
+
+        const snapHalf = (v) => (Math.round(v * dpr) + 0.5) / dpr;
+
+        const pointOnPerimeter = (dist, bw, bh) => {
+          const perim = 2 * (bw + bh);
+          let d = ((dist % perim) + perim) % perim;
+          if (d < bw) return [box.x1 + d, box.y1, 0, -1];
+          d -= bw;
+          if (d < bh) return [box.x2, box.y1 + d, 1, 0];
+          d -= bh;
+          if (d < bw) return [box.x2 - d, box.y2, 0, 1];
+          d -= bw;
+          return [box.x1, box.y2 - d, -1, 0];
+        };
+
+        const drawSpecks = (alpha) => {
+          const bw = box.x2 - box.x1;
+          const bh = box.y2 - box.y1;
+          if (bw < 2 || bh < 2) return;
+          const perim = 2 * (bw + bh);
+          const seedBase = box.index + 1;
+          ctx.fillStyle = cfg.accentColor;
+          ctx.strokeStyle = cfg.accentColor;
+
+          for (let i = 0; i < cfg.specks; i++) {
+            const period = 0.5 + hash(seedBase, i, 11) * 1.2;
+            const phase = timeClock / period + hash(seedBase, i, 17);
+            const cycle = Math.floor(phase);
+            const frac = phase - cycle;
+            if (frac > 0.7) continue;
+            const [px, py, nx, ny] = pointOnPerimeter(hash(seedBase, i, cycle) * perim, bw, bh);
+            const r = hash(seedBase, i, cycle, 2);
+            const sz = r < 0.46 ? 2 : r < 0.7 ? 3 : r < 0.84 ? 5 : r < 0.94 ? 8 : 11;
+            const big = sz >= 8;
+            const out = (big ? 9 : 4) + Math.floor(hash(seedBase, i, cycle, 1) * 5) * 3;
+            const sx = box.x1 + Math.round((px + nx * out - box.x1) / 3) * 3;
+            const sy = box.y1 + Math.round((py + ny * out - box.y1) / 3) * 3;
+            const styleR = hash(seedBase, i, cycle, 3);
+            const blink = frac < 0.06 || (frac > 0.32 && frac < 0.36) ? 0.35 : 1;
+            const a = alpha * (big ? 0.3 + 0.4 * styleR : 0.3 + 0.6 * styleR) * blink;
+            const rx = Math.round(sx - sz / 2);
+            const ry = Math.round(sy - sz / 2);
+            ctx.globalAlpha = a;
+            if (styleR < 0.26 || (big && styleR < 0.78)) {
+              ctx.strokeRect(rx + 0.5, ry + 0.5, sz, sz);
+              if (big && styleR > 0.5) ctx.fillRect(Math.round(sx) - 1, Math.round(sy) - 1, 2, 2);
+            } else {
+              ctx.fillRect(rx, ry, sz, sz);
+            }
+          }
+
+          for (let r = 0; r < 2; r++) {
+            const base = (timeClock * 0.42 * cfg.speed + r * 0.5) * perim;
+            for (let t = 0; t < 4; t++) {
+              const [cx, cy] = pointOnPerimeter(base - t * 6, bw, bh);
+              const sz = t === 0 ? 3 : 2;
+              ctx.globalAlpha = alpha * [0.95, 0.55, 0.32, 0.16][t];
+              ctx.fillRect(Math.round(cx - sz / 2), Math.round(cy - sz / 2), sz, sz);
+            }
+          }
+          ctx.globalAlpha = 1;
+        };
+
+        const drawSelection = () => {
+          const g = glyphs[box.index];
+          if (!g || box.alpha < 0.01) return;
+          const a = box.alpha;
+          const x1 = snapHalf(box.x1), y1 = snapHalf(box.y1);
+          const x2 = snapHalf(box.x2), y2 = snapHalf(box.y2);
+
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          ctx.fillStyle = cfg.accentColor;
+          ctx.strokeStyle = cfg.accentColor;
+          ctx.lineWidth = 1;
+
+          const dist = Math.hypot(g.offset.x, g.offset.y);
+          if (dist > 1) {
+            const ox = (g.box.x1 + g.box.x2) / 2;
+            const oy = (g.box.y1 + g.box.y2) / 2;
+            ctx.beginPath();
+            ctx.moveTo(ox, oy);
+            ctx.lineTo(ox + g.offset.x, oy + g.offset.y);
+            ctx.setLineDash([3, 4]);
+            ctx.globalAlpha = 0.45 * a;
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.rect(Math.round(ox) - 2, Math.round(oy) - 2, 4, 4);
+            ctx.globalAlpha = 0.7 * a;
+            ctx.fill();
+          }
+
+          ctx.beginPath();
+          ctx.rect(x1, y1, x2 - x1, y2 - y1);
+          ctx.globalAlpha = 0.5 * a;
+          ctx.stroke();
+
+          ctx.beginPath();
+          for (const [cx, cy] of [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]) {
+            ctx.rect(Math.round(cx) - 2, Math.round(cy) - 2, 5, 5);
+          }
+          ctx.globalAlpha = 0.95 * a;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          if (cfg.specks > 0) drawSpecks(a);
+
+          if (cfg.labels) {
+            ctx.font = MONO;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'bottom';
+            ctx.fillStyle = cfg.accentColor;
+            ctx.globalAlpha = 0.62 * a;
+            const label = dist > 1
+              ? `${fmtDelta(Math.round(g.offset.x))}, ${fmtDelta(Math.round(-g.offset.y))}`
+              : `${g.char} · ${Math.round(g.box.x2 - g.box.x1)} × ${Math.round(g.box.y2 - g.box.y1)}`;
+            ctx.fillText(label, Math.round(box.x1), Math.max(12, Math.round(box.y1) - 7));
+            ctx.globalAlpha = 1;
+          }
+        };
+
+        const kickWave = (idx) => {
+          const vel = (layout ? layout.size : 100) * 11;
+          kicks.push({ index: idx, at: timeClock, velocity: vel });
+          for (let step = 1; step < glyphs.length; step++) {
+            const v = vel * Math.pow(WAVE_DECAY, step);
+            if (v < 30) break;
+            for (const target of [idx - step, idx + step]) {
+              if (target >= 0 && target < glyphs.length) {
+                kicks.push({ index: target, at: timeClock + step * 0.055, velocity: v });
+              }
+            }
+          }
+          wake();
+        };
+
+        const frame = (ts) => {
+          rafId = 0;
+          if (dirtySize) {
+            dirtySize = false;
+            W = Math.max(1, container.clientWidth);
+            H = Math.max(1, container.clientHeight);
+            dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+            const pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+            if (canvas.width !== pw) canvas.width = pw;
+            if (canvas.height !== ph) canvas.height = ph;
+          }
+
+          const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+          lastTs = ts;
+
+          const lay = buildLayout();
+          const damping = 2 * Math.sqrt(SPRING_K) * (1 - clamp01(cfg.bounce) * 0.96);
+          const autoSweep = cfg.sweep && !reduceMotion && !pointer.inside && dragIdx < 0;
+          if (autoSweep) sweepClock += dt * cfg.speed;
+          timeClock += dt;
+
+          let tx = pointer.x, ty = pointer.y;
+          if (autoSweep) {
+            tx = lay.left + (lay.right - lay.left) * (0.5 - 0.5 * Math.cos(sweepClock * 0.45));
+            ty = lay.top + (lay.bottom - lay.top) * (0.45 + 0.1 * Math.sin(sweepClock * 0.8));
+          }
+
+          const active = pointer.inside || autoSweep || dragIdx >= 0;
+          if (active && !hadFocus) { smoothPtr.x = tx; smoothPtr.y = ty; }
+          if (active) {
+            const tau = pointer.inside ? 0.05 : 0.22;
+            smoothPtr.x = damp(smoothPtr.x, tx, dt, tau);
+            smoothPtr.y = damp(smoothPtr.y, ty, dt, tau);
+          }
+          hadFocus = active;
+
+          for (let i = kicks.length - 1; i >= 0; i--) {
+            if (kicks[i].at > timeClock) continue;
+            const g = glyphs[kicks[i].index];
+            if (g) g.velocity.y -= kicks[i].velocity;
+            kicks.splice(i, 1);
+          }
+
+          let moving = false;
+          glyphs.forEach((g, idx) => {
+            if (idx === dragIdx) {
+              g.offset.x = damp(g.offset.x, pointer.x - dragOrigin.x, dt, 0.03);
+              g.offset.y = damp(g.offset.y, pointer.y - dragOrigin.y, dt, 0.03);
+              g.velocity.x = 0;
+              g.velocity.y = 0;
+              moving = true;
+              return;
+            }
+            const o = g.offset, v = g.velocity;
+            if (Math.abs(o.x) < 0.05 && Math.abs(o.y) < 0.05 && Math.hypot(v.x, v.y) < 0.5) {
+              o.x = 0; o.y = 0; v.x = 0; v.y = 0;
+            } else {
+              v.x += (-SPRING_K * o.x - damping * v.x) * dt;
+              v.y += (-SPRING_K * o.y - damping * v.y) * dt;
+              o.x += v.x * dt;
+              o.y += v.y * dt;
+              moving = true;
+            }
+          });
+
+          const focusIdx = dragIdx >= 0 ? dragIdx : active ? hitTest(smoothPtr.x, smoothPtr.y) : -1;
+          if (focusIdx >= 0 && cfg.selection) {
+            const g = glyphs[focusIdx];
+            const nx1 = g.box.x1 + g.offset.x - 6;
+            const ny1 = g.box.y1 + g.offset.y - 6;
+            const nx2 = g.box.x2 + g.offset.x + 6;
+            const ny2 = g.box.y2 + g.offset.y + 6;
+            if (box.index < 0 || box.alpha < 0.02) {
+              box.x1 = nx1; box.y1 = ny1; box.x2 = nx2; box.y2 = ny2;
+            }
+            const tau = focusIdx === dragIdx ? 0.02 : 0.08;
+            box.x1 = damp(box.x1, nx1, dt, tau);
+            box.y1 = damp(box.y1, ny1, dt, tau);
+            box.x2 = damp(box.x2, nx2, dt, tau);
+            box.y2 = damp(box.y2, ny2, dt, tau);
+            box.index = focusIdx;
+          }
+          box.alpha = damp(box.alpha, focusIdx >= 0 && cfg.selection ? 1 : 0, dt, 0.1);
+
+          glyphs.forEach((g, idx) => {
+            const target = +(cfg.reveal === 'letter' && idx === focusIdx && idx !== dragIdx);
+            g.outline = damp(g.outline, target, dt, 0.09);
+            if (Math.abs(g.outline - target) > 0.002) moving = true;
+            else g.outline = target;
+          });
+
+          const hovering = focusIdx >= 0 && pointer.inside;
+          const nextCursor = dragIdx >= 0 ? 'grabbing' : hovering && cfg.draggable ? 'grab' : hovering && cfg.clickKick ? 'pointer' : '';
+          if (nextCursor !== curCursor) { curCursor = nextCursor; container.style.cursor = nextCursor; }
+
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+          // Ghost dashed anchor when a letter is dragged away
+          for (const g of glyphs) {
+            const dist = Math.hypot(g.offset.x, g.offset.y);
+            if (dist > 1) {
+              ctx.globalAlpha = Math.min(1, dist / 24) * 0.55;
+              drawSprite(g.dashes, 0, 0);
+              ctx.globalAlpha = 1;
+            }
+          }
+
+          for (const g of glyphs) {
+            if (g.outline < 0.999) {
+              ctx.globalAlpha = 1 - g.outline;
+              drawSprite(g.fill, g.offset.x, g.offset.y);
+            }
+            if (g.outline > 0.001) {
+              ctx.globalAlpha = g.outline;
+              drawSprite(g.dashes, g.offset.x, g.offset.y);
+            }
+            ctx.globalAlpha = 1;
+          }
+
+          drawSelection();
+
+          const keepGoing = moving || kicks.length > 0 || (box.alpha > 0.01 && box.alpha < 0.99);
+          if ((active || keepGoing) && visible) {
+            if (!pointer.inside && !keepGoing && dragIdx < 0 && kicks.length === 0 && cfg.sweep && !reduceMotion) {
+              timerId = window.setTimeout(() => {
+                timerId = 0;
+                if (visible && !rafId) rafId = requestAnimationFrame(frame);
+              }, 24);
+            } else {
+              rafId = requestAnimationFrame(frame);
+            }
+          }
+        };
+
+        const wake = () => {
+          if (timerId) { clearTimeout(timerId); timerId = 0; }
+          if (!rafId && visible) {
+            lastTs = performance.now();
+            rafId = requestAnimationFrame(frame);
+          }
+        };
+
+        const updatePointer = (ev) => {
+          const rect = container.getBoundingClientRect();
+          pointer.x = ev.clientX - rect.left;
+          pointer.y = ev.clientY - rect.top;
+        };
+
+        container.addEventListener('pointermove', (ev) => { updatePointer(ev); pointer.inside = true; wake(); }, { passive: true });
+        container.addEventListener('pointerenter', (ev) => { updatePointer(ev); pointer.inside = true; wake(); }, { passive: true });
+        container.addEventListener('pointerleave', () => { if (dragIdx < 0) { pointer.inside = false; wake(); } }, { passive: true });
+        container.addEventListener('pointerdown', (ev) => {
+          updatePointer(ev);
+          pointer.inside = true;
+          const okBtn = ev.pointerType !== 'mouse' || ev.button === 0;
+          const idx = okBtn ? hitTest(pointer.x, pointer.y) : -1;
+          downInfo.x = pointer.x;
+          downInfo.y = pointer.y;
+          downInfo.time = performance.now();
+          downInfo.index = idx;
+          if (cfg.draggable && idx >= 0) {
+            dragIdx = idx;
+            dragOrigin.x = pointer.x - glyphs[idx].offset.x;
+            dragOrigin.y = pointer.y - glyphs[idx].offset.y;
+            if (container.setPointerCapture) container.setPointerCapture(ev.pointerId);
+          }
+          wake();
+        }, { passive: true });
+
+        const onUp = (ev) => {
+          if (dragIdx >= 0) {
+            dragIdx = -1;
+            if (container.releasePointerCapture) {
+              try { container.releasePointerCapture(ev.pointerId); } catch (_) {}
+            }
+            const rect = container.getBoundingClientRect();
+            pointer.inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+          }
+          if (ev.type === 'pointerup' && downInfo.index >= 0 && cfg.clickKick && !reduceMotion && performance.now() - downInfo.time < 450) {
+            const rect = container.getBoundingClientRect();
+            if (Math.hypot(ev.clientX - rect.left - downInfo.x, ev.clientY - rect.top - downInfo.y) < 6) {
+              kickWave(downInfo.index);
+            }
+          }
+          downInfo.index = -1;
+          wake();
+        };
+        container.addEventListener('pointerup', onUp, { passive: true });
+        container.addEventListener('pointercancel', onUp, { passive: true });
+
+        const ro = new ResizeObserver(() => { dirtySize = true; layoutKey = ''; wake(); });
+        ro.observe(container);
+        const io = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; wake(); });
+        io.observe(container);
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(() => { layoutKey = ''; wake(); });
+        }
+        wake();
+      }
+
+      // Mount exact two-line interactive CAD wireframe typography matching arousx.fun
+      mountWireframeText(document.getElementById('wf-title'), {
+        text: 'GClass',
+        fontWeight: 700,
+        fontSize: 120,
+        letterSpacing: -0.04,
+        color: '#ffffff',
+        accentColor: '#ffffff',
+        sweep: true,
+        speed: 1,
+        specks: 15,
+        clickKick: true,
+        draggable: true
+      });
+
+      mountWireframeText(document.getElementById('wf-subtitle'), {
+        text: '课刻 · 离线极速课表',
+        fontWeight: 500,
+        fontSize: 42,
+        letterSpacing: 0.02,
+        color: '#ededed',
+        accentColor: '#ffffff',
+        sweep: false,
+        specks: 15,
+        clickKick: true,
+        draggable: true
+      });
+
+      // =========================================================================
+      // 3. Subtle Click Spark matching arousx.fun (white + lilac sparks)
+      // =========================================================================
+      (() => {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const sc = document.getElementById('spark-canvas');
+        const sctx = sc.getContext('2d');
+        const colors = ['#ffffff', '#d8b4fe', '#a855f7'];
+        let sparks = [], raf = 0;
+
+        const resize = () => {
+          const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          sc.width = Math.round(window.innerWidth * dpr);
+          sc.height = Math.round(window.innerHeight * dpr);
+          sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+        resize();
+        window.addEventListener('resize', resize, { passive: true });
+
+        const draw = (now) => {
+          raf = 0;
+          sctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+          sparks = sparks.filter(sp => {
+            const p = (now - sp.t0) / 340;
+            if (p >= 1) return false;
+            const e = 1 - Math.pow(1 - p, 3);
+            const r1 = e * 18;
+            const r2 = r1 + 8 * (1 - p);
+            sctx.strokeStyle = sp.color;
+            sctx.lineWidth = 1.6;
+            sctx.globalAlpha = 1 - p;
+            sctx.beginPath();
+            sctx.moveTo(sp.x + Math.cos(sp.a) * r1, sp.y + Math.sin(sp.a) * r1);
+            sctx.lineTo(sp.x + Math.cos(sp.a) * r2, sp.y + Math.sin(sp.a) * r2);
+            sctx.stroke();
+            return true;
+          });
+          sctx.globalAlpha = 1;
+          if (sparks.length) raf = requestAnimationFrame(draw);
+        };
+
+        window.addEventListener('pointerdown', (ev) => {
+          const now = performance.now();
+          for (let i = 0; i < 7; i++) {
+            sparks.push({
+              x: ev.clientX,
+              y: ev.clientY,
+              a: (Math.PI * 2 * i) / 7,
+              t0: now,
+              color: colors[i % colors.length]
+            });
+          }
+          if (!raf) raf = requestAnimationFrame(draw);
+        }, { passive: true });
+      })();
+
+      // =========================================================================
+      // 4. Interactive Live Phone Preview (Today/Tomorrow & Today/Week)
+      // =========================================================================
+      const dayPresets = [
+        {
+          title: '今日课程',
+          meta: '第 14 周 · 周一 · 离线已缓存',
+          theme: 'blue',
+          badge: '下一节课 · 18 分钟后',
+          name: '前端开发技术 (JsJq)',
+          loc: '明辨楼 302 软件体系架构设计实训室',
+          time: '08:00 - 09:40 · 1-2节 · 郭源',
+          list: [
+            { start: '10:00', end: '11:40', bar: '#38bdf8', name: 'Java Web 应用开发', sub: '明辨楼 504 · 3-4节' },
+            { start: '14:30', end: '16:10', bar: '#a78bfa', name: '数据库原理与应用', sub: '笃行楼 208 · 5-6节' }
+          ]
+        },
+        {
+          title: '明日课表预告',
+          meta: '第 14 周 · 周二 · 提前预览早课',
+          theme: 'emerald',
+          badge: '明日第一节 · 08:00',
+          name: '高等数学 A',
+          loc: '励志楼 201 多媒体教室',
+          time: '08:00 - 09:40 · 1-2节 · 陈明',
+          list: [
+            { start: '14:30', end: '16:10', bar: '#f43f5e', name: 'UI 交互设计实训', sub: '艺术楼 306 · 5-6节' },
+            { start: '19:30', end: '21:10', bar: '#f59e0b', name: '软件测试基础', sub: '实训楼 405 · 9-10节' }
+          ]
+        }
+      ];
+
+      const rubberEl = document.getElementById('mini-rubber');
+      rubberEl.querySelectorAll('button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.day);
+          rubberEl.dataset.idx = String(idx);
+          const d = dayPresets[idx];
+          document.getElementById('preview-day-title').textContent = d.title;
+          document.getElementById('preview-day-meta').textContent = d.meta;
+          const card = document.getElementById('preview-hero-card');
+          card.className = 'mini-hero-card ' + d.theme;
+          document.getElementById('preview-badge').textContent = d.badge;
+          document.getElementById('preview-name').textContent = d.name;
+          document.getElementById('preview-loc').textContent = d.loc;
+          document.getElementById('preview-time').textContent = d.time;
+          document.getElementById('preview-list').innerHTML = d.list.map(item => `
+            <div class="mini-list-item">
+              <div class="mini-time">${item.start}<small>${item.end}</small></div>
+              <div class="mini-bar" style="background:${item.bar}"></div>
+              <div class="mini-item-text">
+                <strong>${item.name}</strong>
+                <span>${item.sub}</span>
+              </div>
+            </div>
+          `).join('');
+        });
+      });
+
+      document.querySelectorAll('.phone-nav button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.phone-nav button').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const tab = btn.dataset.tab;
+          document.getElementById('preview-today').classList.toggle('active', tab === 'today');
+          document.getElementById('preview-week').classList.toggle('active', tab === 'week');
+        });
+      });
+
+      // =========================================================================
+      // 5. Dynamic release.json + APK presence & size probe + Modals
+      // =========================================================================
+      const state = {
+        version: '1.0.0',
+        buildDate: '2026-12-06',
+        minAndroid: 'Android 7.0+',
+        apkUrl: './gdbtu-kebiao.apk',
+        downloadFilename: 'GClass-课刻-v1.0.0.apk',
+        apkAvailable: null,
+        sizeText: ''
+      };
+
+      const isWechatOrQQ = /MicroMessenger|QQ\/|QBWebView/i.test(navigator.userAgent);
+      if (isWechatOrQQ) {
+        document.getElementById('wechat-banner').classList.add('show');
+      }
+
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes || isNaN(bytes)) return '';
+        const mb = bytes / (1024 * 1024);
+        return mb >= 1 ? mb.toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' KB';
+      }
+
+      async function hydrateRelease() {
+        try {
+          const res = await fetch('./release.json?t=' + Date.now(), { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.version) state.version = data.version;
+            if (data.buildDate) state.buildDate = data.buildDate;
+            if (data.minAndroid) state.minAndroid = data.minAndroid;
+            if (data.apkUrl) state.apkUrl = data.apkUrl;
+            if (data.downloadFilename) state.downloadFilename = data.downloadFilename;
+            if (Array.isArray(data.notes) && data.notes.length) {
+              document.getElementById('release-notes').innerHTML = data.notes
+                .map(n => `<li>${n.replace(/</g, '&lt;')}</li>`)
+                .join('');
+            }
+          }
+        } catch (_) {}
+
+        try {
+          const head = await fetch(state.apkUrl, { method: 'HEAD', cache: 'no-store' });
+          state.apkAvailable = head.ok;
+          if (head.ok) {
+            const len = Number(head.headers.get('content-length'));
+            state.sizeText = formatBytes(len);
+          }
+        } catch (_) {
+          state.apkAvailable = null;
+        }
+
+        const pill = state.sizeText ? `v${state.version} · ${state.sizeText}` : `v${state.version}`;
+        document.getElementById('apk-size-pill').textContent = pill;
+        document.getElementById('eyebrow-meta').textContent = `GClass · 课刻 · v${state.version} · 2026`;
+        document.getElementById('spec-version').textContent = `v${state.version}`;
+        document.getElementById('spec-os').textContent = state.minAndroid;
+        document.getElementById('spec-date').textContent = `${state.buildDate} 更新`;
+        document.getElementById('release-meta').textContent =
+          `RELEASE v${state.version} · ${state.buildDate} · ${state.sizeText ? state.sizeText + ' · ' : ''}ANDROID APK`;
+      }
+
+      hydrateRelease();
+
+      const qrModal = document.getElementById('qr-modal');
+      const wxModal = document.getElementById('wechat-modal');
+      const openModal = (el) => el.classList.add('open');
+      const closeModals = () => {
+        qrModal.classList.remove('open');
+        wxModal.classList.remove('open');
+      };
+
+      document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', closeModals));
+      [qrModal, wxModal].forEach(m => m.addEventListener('click', (e) => { if (e.target === m) closeModals(); }));
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModals(); });
+      document.getElementById('qr-btn').addEventListener('click', () => openModal(qrModal));
+
+      async function copyPageUrl() {
+        const url = window.location.href;
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('已复制下载页链接，去浏览器粘贴打开即可');
+        } catch (_) {
+          showToast('请长按地址栏复制：' + url);
+        }
+      }
+      document.getElementById('copy-link-btn').addEventListener('click', copyPageUrl);
+      document.getElementById('wx-copy-btn').addEventListener('click', copyPageUrl);
+
+      async function triggerDownload() {
+        if (isWechatOrQQ) {
+          openModal(wxModal);
+          return;
+        }
+        if (state.apkAvailable === false) {
+          try {
+            const check = await fetch(state.apkUrl, { method: 'HEAD', cache: 'no-store' });
+            state.apkAvailable = check.ok;
+          } catch (_) {}
+        }
+        if (state.apkAvailable === false) {
+          showToast('安装包正在上传至服务器，稍后刷新即可下载');
+          return;
+        }
+        const a = document.createElement('a');
+        a.href = state.apkUrl;
+        a.download = state.downloadFilename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('正在开始下载 ' + state.downloadFilename);
+      }
+
+      document.querySelectorAll('[data-download-trigger]').forEach((btn) => {
+        btn.addEventListener('click', triggerDownload);
+      });
+    })();
+  </script>
+</body>
+</html>

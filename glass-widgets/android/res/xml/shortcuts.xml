@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="pin_widgets" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/gc_pin_short" android:shortcutLongLabel="@string/gc_pin_long">
+        <intent android:action="android.intent.action.VIEW" android:targetClass="com.gclass.wpatch.PinActivity" android:targetPackage="com.arousx.gdbtu_kebiao"/>
+    </shortcut>
+</shortcuts>

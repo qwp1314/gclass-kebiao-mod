@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center_vertical" android:orientation="vertical" android:id="@+id/widget_next_root" android:background="@drawable/widget_bg_hero" android:padding="16.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:textSize="12.0sp" android:textStyle="bold" android:textColor="@color/gc_w_badge" android:id="@+id/tv_next_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="下一节课" />
+    <TextView android:textSize="19.5sp" android:textStyle="bold" android:textColor="@color/gc_w_hero_title" android:ellipsize="end" android:id="@+id/tv_next_title" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="GClass 课刻" android:maxLines="2" />
+    <TextView android:textSize="14.0sp" android:textStyle="bold" android:textColor="@color/gc_w_next_red" android:ellipsize="end" android:id="@+id/tv_next_count" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="4.0dip" android:maxLines="1" android:includeFontPadding="false" />
+    <TextView android:textSize="12.5sp" android:textColor="@color/gc_w_hero_room" android:ellipsize="end" android:id="@+id/tv_next_room" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="9.0dip" android:text="教室待定" android:maxLines="1" />
+    <TextView android:textSize="12.5sp" android:textColor="@color/gc_w_hero_room" android:ellipsize="end" android:id="@+id/tv_next_time" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="08:00 - 09:40" android:maxLines="1" />
+</LinearLayout>

@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import parser from '../assets/config/parser.js';
+
+// Tiny DOM shim for testing parseKingoReportDocument in Node.js without external packages
+function makeNode(tag, attrs, innerHTML, children = []) {
+  return {
+    tagName: tag.toUpperCase(),
+    attrs,
+    innerHTML,
+    outerHTML: `<${tag}${attrs ? ' ' + attrs : ''}>${innerHTML}</${tag}>`,
+    get textContent() {
+      return innerHTML.replace(/<[^>]+>/g, '');
+    },
+    querySelectorAll(selector) {
+      const s = selector.toLowerCase();
+      const out = [];
+      function walk(node) {
+        for (const ch of node.children) {
+          if (ch.tagName.toLowerCase() === s) out.push(ch);
+          walk(ch);
+        }
+      }
+      walk({ children });
+      return out;
+    },
+    children,
+  };
+}
+
+function td(html) {
+  const divs = [];
+  const divRegex = /<div\b([^>]*)>([\s\S]*?)<\/div>/gi;
+  let m;
+  while ((m = divRegex.exec(html)) !== null) {
+    divs.push(makeNode('div', m[1].trim(), m[2]));
+  }
+  return makeNode('td', '', html, divs);
+}
+
+function tr(cells) {
+  return makeNode('tr', '', cells.map((c) => c.outerHTML).join(''), cells);
+}
+
+function table(rows) {
+  return makeNode('table', '', rows.map((r) => r.outerHTML).join(''), rows);
+}
+
+// 1. Test expandWeeks
+assert.deepEqual(parser.expandWeeks('1-4,7-9'), [1, 2, 3, 4, 7, 8, 9]);
+assert.deepEqual(
+  parser.expandWeeks('1-3,6-10,12-16', '双'),
+  [2, 6, 8, 10, 12, 14, 16]
+);
+assert.deepEqual(parser.expandWeeks('1-5', '单'), [1, 3, 5]);
+assert.deepEqual(parser.expandWeeks('6'), [6]);
+
+// 2. Test computeSemesterStartMonday (same year & cross-year Jan)
+assert.equal(
+  parser.computeSemesterStartMonday(14, '11-30', '2026-12-06T12:00:00Z'),
+  '2026-08-31'
+);
+assert.equal(
+  parser.computeSemesterStartMonday(19, '01-04', '2027-01-06T12:00:00Z'),
+  '2026-08-31'
+);
+
+// 3. Test real GDBTU Kingo Table 1 (with rowspan="2", 4-period dedup, 双周, multi-course cell) + Table 2
+const emptyCell = () => td('<div class="div_nokb" id="k71"></div>');
+
+const gridTable = table([
+  // Header row (8 cells: colspan=2 + 7 days)
+  tr([
+    td(''),
+    td('星期一'),
+    td('星期二'),
+    td('星期三'),
+    td('星期四'),
+    td('星期五'),
+    td('星期六'),
+    td('星期日'),
+  ]),
+  // Row 1 (9 cells: 上午 + 一 + Mon..Sun)
+  tr([
+    td('<b>上午</b>'),
+    td('<b>一</b>'),
+    // Mon: two overlapping entries in one cell
+    td(
+      '<div style="padding-bottom:5px;clear:both;"><font style="font-weight: bolder">前端开发技术（JsJq）</font>张老师 1-4,7-17[1-2]明辨楼302 软件体系架构设计实训室</div>' +
+        '<div style="padding-bottom:5px;clear:both;"><font style="font-weight: bolder">前端开发技术（JsJq）</font>张老师 18[1-2]明辨楼302 软件体系架构设计实训室</div>'
+    ),
+    // Tue: single normal course
+    td(
+      '<div style="padding-bottom:5px;clear:both;"><font style="font-weight: bolder">马克思主义基本原理</font>李老师 1-4,7-16[1-2]致知楼205</div>'
+    ),
+    emptyCell(),
+    // Thu: 4-period block 6[1-4] (will also be duplicated in Row 2!)
+    td(
+      '<div style="padding-bottom:5px;clear:both;"><font style="font-weight: bolder">认知实习与社会实践</font>王老师 6[1-4]校外实习基地10</div>'
+    ),
+    // Fri: even week 双
+    td(
+      '<div style="padding-bottom:5px;clear:both;"><font style="font-weight: bolder">大学英语（三）</font>赵老师 1-3,6-10,12-16 双 [1-2]信义楼304</div>'
+    ),
+    emptyCell(),
+    emptyCell(),
+  ]),
+  // Row 2 (8 cells because 上午 has rowspan=2: 二 + Mon..Sun)
+  tr([
+    td('<b>二</b>'),
+    emptyCell(),
+    emptyCell(),
+    emptyCell(),
+    // Thu: duplicated 6[1-4] + two other courses
+    td(
+      '<div style="padding-bottom:5px;clear:both;"><font style="font-weight: bolder">数据结构与算法分析</font>陈老师 10[3-4]明辨楼404 信息安全实训室</div>' +
+        '<div style="padding-bottom:5px;clear:both;"><font style="font-weight: bolder">认知实习与社会实践</font>王老师 6[1-4]校外实习基地10</div>' +
+        '<div style="padding-bottom:5px;clear:both;"><font style="font-weight: bolder">高等数学A（一）</font>刘老师 2-4,6,10-18[3-4]信义楼405</div>'
+    ),
+    emptyCell(),
+    emptyCell(),
+    emptyCell(),
+  ]),
+]);
+
+const summaryTable = table([
+  tr([
+    td('上课班级代码'),
+    td('课程'),
+    td('总学时'),
+    td('学分'),
+    td('修读性质'),
+    td('任课教师'),
+    td('选课状态'),
+    td('上课时间地点'),
+  ]),
+  tr([
+    td('0006210-061'),
+    td('[0006210]大学美育'),
+    td('16'),
+    td('1.0'),
+    td('初修'),
+    td(''),
+    td('已选中'),
+    td('1-16周'),
+  ]),
+  tr([
+    td('030645-003'),
+    td('[030645]前端开发技术（JsJq）'),
+    td('64'),
+    td('4.0'),
+    td('初修'),
+    td('[001]张老师'),
+    td('已选中'),
+    td('1-4,7-17周 一[1-2] 明辨楼302'),
+  ]),
+]);
+
+const doc = {
+  querySelectorAll(sel) {
+    if (sel.toLowerCase() === 'table') return [gridTable, summaryTable];
+    return [];
+  },
+};
+
+const result = parser.parseKingoReportDocument(doc);
+
+// Expect exactly 7 unique slotted courses (2 Mon + 1 Tue + 3 Thu [6[1-4] deduped!] + 1 Fri)
+assert.equal(result.courses.length, 7, `Expected 7 courses, got ${result.courses.length}`);
+
+// Check Mon course enrichment from Table 2
+const monJs = result.courses.find(
+  (c) => c.dayOfWeek === 1 && c.weeks.includes(17)
+);
+assert.ok(monJs);
+assert.equal(monJs.name, '前端开发技术（JsJq）');
+assert.equal(monJs.teacher, '张老师');
+assert.equal(monJs.startPeriod, 1);
+assert.equal(monJs.endPeriod, 2);
+assert.equal(monJs.location, '明辨楼302 软件体系架构设计实训室');
+assert.equal(monJs.courseCode, '030645');
+assert.equal(monJs.credits, '4.0');
+
+// Check Fri even-week course
+const friEng = result.courses.find((c) => c.dayOfWeek === 5);
+assert.ok(friEng);
+assert.equal(friEng.parity, 'even');
+assert.deepEqual(friEng.weeks, [2, 6, 8, 10, 12, 14, 16]);
+assert.equal(friEng.location, '信义楼304');
+
+// Check Thu 4-period dedup
+const internships = result.courses.filter((c) => c.name === '认知实习与社会实践');
+assert.equal(internships.length, 1);
+assert.equal(internships[0].startPeriod, 1);
+assert.equal(internships[0].endPeriod, 4);
+assert.deepEqual(internships[0].weeks, [6]);
+
+// Check unslotted course in Table 2
+assert.equal(result.unslottedCourses.length, 1);
+assert.equal(result.unslottedCourses[0].name, '大学美育');
+assert.equal(result.unslottedCourses[0].courseCode, '0006210');
+assert.equal(result.unslottedCourses[0].timeLocation, '1-16周');
+
+console.log('ALL PARSER TESTS PASSED! Parsed courses:', result.courses.length, 'Unslotted:', result.unslottedCourses.length);

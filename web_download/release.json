@@ -1,0 +1,16 @@
+{
+  "appName": "GClass 课刻",
+  "version": "1.0.1",
+  "versionCode": 2,
+  "buildDate": "2026-12-06",
+  "minAndroid": "Android 7.0+",
+  "apkUrl": "./gdbtu-kebiao.apk",
+  "downloadFilename": "GClass-课刻-v1.0.1.apk",
+  "fallbackSizeText": "24.1 MB",
+  "notes": [
+    "全新品牌 GClass 课刻与圆拱 6 色积木 G 桌面图标",
+    "解锁安卓 90Hz / 120Hz 高刷并支持极光随当前大卡片动态变色",
+    "升级系统闹钟级强唤醒提醒（支持横幅弹窗与震动），修复定时闪退",
+    "新增应用内直装更新、意见反馈直传作者、关于制作者页与小组件精修"
+  ]
+}

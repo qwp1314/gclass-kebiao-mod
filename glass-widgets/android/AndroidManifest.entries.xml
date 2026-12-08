@@ -1,0 +1,39 @@
+<!-- 需要并入 AndroidManifest.xml 的条目（<application> 内） -->
+
+<!-- 1. 主页 Activity 内追加，挂出长按快捷方式 -->
+<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
+
+<!-- 2. 把原有的两个组件 receiver 的 android:name 换成下面的新类（meta-data 保持不变） -->
+<receiver android:exported="true" android:label="@string/widget_next_name" android:name="com.gclass.wpatch.SmallProvider">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+    </intent-filter>
+    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_class_info"/>
+</receiver>
+<receiver android:exported="true" android:label="@string/widget_list_name" android:name="com.gclass.wpatch.BigProvider">
+    <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+    </intent-filter>
+    <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today_list_info"/>
+</receiver>
+
+<!-- 3. 新增列表服务 / 节拍器 / 模式切换 / 一键添加 -->
+<service android:exported="false" android:name="com.gclass.wpatch.RowService" android:permission="android.permission.BIND_REMOTEVIEWS"/>
+<receiver android:exported="false" android:name="com.gclass.wpatch.TickReceiver">
+    <intent-filter>
+        <action android:name="com.arousx.gdbtu_kebiao.WIDGET_TICK"/>
+        <action android:name="android.intent.action.BOOT_COMPLETED"/>
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+    </intent-filter>
+</receiver>
+<receiver android:exported="false" android:name="com.gclass.wpatch.ModeReceiver">
+    <intent-filter>
+        <action android:name="com.arousx.gdbtu_kebiao.TOGGLE_LIST_MODE"/>
+    </intent-filter>
+</receiver>
+<receiver android:exported="false" android:name="com.gclass.wpatch.PinReceiver">
+    <intent-filter>
+        <action android:name="com.arousx.gdbtu_kebiao.PIN_NEXT"/>
+    </intent-filter>
+</receiver>
+<activity android:excludeFromRecents="true" android:exported="true" android:name="com.gclass.wpatch.PinActivity" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>

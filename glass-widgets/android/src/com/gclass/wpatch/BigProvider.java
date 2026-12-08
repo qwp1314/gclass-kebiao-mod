@@ -1,0 +1,104 @@
+package com.gclass.wpatch;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.widget.RemoteViews;
+
+/** 4×2「今日课表」大卡：可滑动列表，每行带倒计时 */
+public class BigProvider extends AppWidgetProvider {
+
+    public static final String ACTION_TOGGLE = "com.arousx.gdbtu_kebiao.TOGGLE_LIST_MODE";
+
+    @Override
+    public void onUpdate(Context c, AppWidgetManager mgr, int[] ids) {
+        for (int id : ids) {
+            RemoteViews v = build(c, id);
+            if (v != null) {
+                mgr.updateAppWidget(id, v);
+            }
+            int list = W.id(c, "widget_list");
+            if (list != 0) {
+                mgr.notifyAppWidgetViewDataChanged(id, list);
+            }
+        }
+        Tick.schedule(c);
+    }
+
+    @Override
+    public void onEnabled(Context c) {
+        Tick.schedule(c);
+    }
+
+    @Override
+    public void onDisabled(Context c) {
+        Tick.schedule(c);
+    }
+
+    static RemoteViews build(Context c, int widgetId) {
+        int layout = W.layoutId(c, "widget_today_list");
+        if (layout == 0) {
+            return null;
+        }
+        RemoteViews v = new RemoteViews(c.getPackageName(), layout);
+        int root = W.id(c, "widget_list_root");
+        int bg = W.bg(c, false);
+        if (root != 0 && bg != 0) {
+            v.setInt(root, "setBackgroundResource", bg);
+        }
+
+        boolean tomorrow = W.tomorrow(c);
+        int headerId = W.id(c, "tv_list_header");
+        if (headerId != 0) {
+            v.setTextViewText(headerId, W.header(c));
+        }
+        int toggleId = W.id(c, "widget_mode_toggle");
+        if (toggleId != 0) {
+            v.setTextViewText(toggleId, tomorrow ? "明日" : "今日");
+            Intent toggle = new Intent(c, ModeReceiver.class);
+            toggle.setAction(ACTION_TOGGLE);
+            toggle.setData(Uri.parse("gclass://toggle/" + widgetId));
+            PendingIntent pi = PendingIntent.getBroadcast(c, 502 + widgetId, toggle,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            v.setOnClickPendingIntent(toggleId, pi);
+        }
+
+        boolean empty = W.rows(c).isEmpty();
+        int emptyId = W.id(c, "tv_list_empty");
+        int listId = W.id(c, "widget_list");
+        if (emptyId != 0) {
+            v.setViewVisibility(emptyId, empty ? 0 : 8);
+            v.setTextViewText(emptyId, tomorrow ? "明日暂无排课" : "今日暂无排课");
+        }
+        if (listId != 0) {
+            v.setViewVisibility(listId, empty ? 8 : 0);
+            Intent svc = new Intent(c, RowService.class);
+            svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+            svc.setData(Uri.parse("gclass://rows/" + widgetId));
+            v.setRemoteAdapter(listId, svc);
+            v.setEmptyView(listId, emptyId);
+
+            Intent click = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            if (click != null) {
+                click.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent tpl = PendingIntent.getActivity(c, 601, click,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                v.setPendingIntentTemplate(listId, tpl);
+            }
+        }
+
+        if (root != 0) {
+            Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            if (open != null) {
+                open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent pi = PendingIntent.getActivity(c, 701, open,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                v.setOnClickPendingIntent(root, pi);
+            }
+        }
+        return v;
+    }
+}

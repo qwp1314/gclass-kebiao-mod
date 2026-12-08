@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gc_pin_short">添加组件</string>
+    <string name="gc_pin_long">一键添加 GClass 桌面组件</string>
+</resources>

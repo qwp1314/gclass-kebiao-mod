@@ -1,0 +1,31 @@
+# Flutter & Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Generated platform shells (recreated cleanly by CI via `flutter create` + `scripts/prepare_native.mjs`)
+/android/
+/ios/
+/web/
+
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Release signing secrets (NEVER commit!)
+.signing/
+*.jks
+*.p12
+*.keystore
+key.properties
+preview/
+dist/
+*.keystore
+*.jks
+build/
+.dart_tool/
