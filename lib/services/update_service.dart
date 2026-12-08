@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -216,6 +217,13 @@ class UpdateService {
     }
   }
 
+  /// 国内直连 GitHub 下载经常卡住或超时，失败时依次换镜像重试
+  static const List<String> _mirrorPrefixes = <String>[
+    'https://ghfast.top/',
+    'https://gh-proxy.com/',
+    '',
+  ];
+
   /// Streams the APK into the app's private cache directory and returns the saved file path.
   static Future<String> downloadApk(
     ReleaseInfo release, {
@@ -223,6 +231,9 @@ class UpdateService {
   }) async {
     if (kIsWeb) {
       throw UnsupportedError('Web 预览环境不支持直接安装 APK');
+    }
+    if (release.apkUrl.isEmpty) {
+      throw StateError('新版本还没上传安装包，请稍后再试');
     }
     final local = await NativeBridge.getAppInfo();
     if (local.cacheDir.isEmpty) {
@@ -233,38 +244,84 @@ class UpdateService {
     if (!await updatesDir.exists()) {
       await updatesDir.create(recursive: true);
     }
-
     final outFile = File('${updatesDir.path}/gclass_v${release.versionCode}.apk');
+
+    Object? lastError;
+    var attempt = 0;
+    for (final prefix in _mirrorPrefixes) {
+      final url = prefix.isEmpty ? release.apkUrl : '$prefix${release.apkUrl}';
+      attempt++;
+      try {
+        onProgress(0, release.apkSizeBytes ?? 0);
+        await _downloadTo(url, outFile, release, onProgress);
+        final savedLen = await outFile.length();
+        if (savedLen < 100 * 1024) {
+          throw StateError('下载文件不完整');
+        }
+        return outFile.path;
+      } catch (e) {
+        lastError = e;
+        try {
+          if (await outFile.exists()) await outFile.delete();
+        } catch (_) {}
+      }
+    }
+    throw Exception(_friendlyError(lastError, attempt));
+  }
+
+  static String _friendlyError(Object? e, int attempts) {
+    final msg = e?.toString() ?? '';
+    if (msg.contains('TimeoutException') || msg.contains('timed out')) {
+      return '下载超时（已尝试 $attempts 个通道）。网络较慢时可稍后重试，或到 GitHub Releases 页手动下载';
+    }
+    if (msg.contains('SocketException') || msg.contains('HandshakeException')) {
+      return '连接被中断（已尝试 $attempts 个通道），请检查网络后重试';
+    }
+    return msg.replaceFirst('Exception: ', '').replaceFirst('Bad state: ', '');
+  }
+
+  static Future<void> _downloadTo(
+    String url,
+    File outFile,
+    ReleaseInfo release,
+    void Function(int received, int total) onProgress,
+  ) async {
     final client = http.Client();
     try {
-      final request = http.Request('GET', Uri.parse(release.apkUrl));
+      final request = http.Request('GET', Uri.parse(url));
       request.headers['Accept'] = 'application/octet-stream';
       final response = await client.send(request).timeout(
-            const Duration(seconds: 25),
+            const Duration(seconds: 45),
           );
       if (response.statusCode != 200) {
         throw HttpException('下载失败（HTTP ${response.statusCode}）');
       }
-
       final total = response.contentLength ?? release.apkSizeBytes ?? 0;
       var received = 0;
+      final startedAt = DateTime.now();
       final sink = outFile.openWrite();
       try {
-        await for (final chunk in response.stream) {
+        // 卡住 30 秒没有任何数据就判为断流，换下一个通道
+        await for (final chunk in response.stream.timeout(
+          const Duration(seconds: 30),
+          onTimeout: (s) => s.addError(
+            TimeoutException('下载中断', const Duration(seconds: 30)),
+          ),
+        )) {
           sink.add(chunk);
           received += chunk.length;
+          // 20 秒还拉不到 400KB 说明这条通道基本废，直接换下一条
+          if (received < 400 * 1024 &&
+              DateTime.now().difference(startedAt) >
+                  const Duration(seconds: 20)) {
+            throw TimeoutException('通道速度过慢', const Duration(seconds: 20));
+          }
           onProgress(received, total);
         }
         await sink.flush();
       } finally {
         await sink.close();
       }
-
-      final savedLen = await outFile.length();
-      if (savedLen < 100 * 1024) {
-        throw StateError('下载文件不完整，请重试');
-      }
-      return outFile.path;
     } finally {
       client.close();
     }
