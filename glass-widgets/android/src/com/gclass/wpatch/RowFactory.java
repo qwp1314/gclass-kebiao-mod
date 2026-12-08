@@ -72,7 +72,9 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
             if (card != 0) v.setInt(cardId, "setBackgroundResource", card);
         }
         if (barId != 0) {
-            int bar = W.drawableId(ctx, BARS[Math.abs(r.color) % BARS.length]);
+            // 同一天每节课条颜色错开：按行序取色，课程自带颜色时优先用它
+            int barIndex = r.color != 0 ? Math.abs(r.color) : pos;
+            int bar = W.drawableId(ctx, BARS[barIndex % BARS.length]);
             if (bar != 0) v.setInt(barId, "setBackgroundResource", bar);
         }
         return v;
