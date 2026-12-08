@@ -76,6 +76,7 @@ class WidgetService {
           'widget_list_json_tomorrow': '[]',
           'widget_list_date': _dateKey(today0),
           'widget_updated_at': now.toIso8601String(),
+          'widget_data_ver': now.millisecondsSinceEpoch.toString(),
           ...small,
         });
         return;
@@ -97,6 +98,9 @@ class WidgetService {
         'widget_list_json': todayDone ? '[]' : _rowsJson(todayCourses, config),
         'widget_list_json_tomorrow': _rowsJson(tomorrowCourses, config),
         'widget_list_date': _dateKey(today0),
+        // 数据版本：App 内任何改动（课程时间、作息、换校区）都会改变它，
+        // 原生侧把它编进列表 URI，强制桌面重建列表，避免继续显示旧课时
+        'widget_data_ver': now.millisecondsSinceEpoch.toString(),
         'widget_next_badge': small['next1_badge'] ?? '',
         'widget_next_title': small['next1_title'] ?? '',
         'widget_next_room': small['next1_room'] ?? '',

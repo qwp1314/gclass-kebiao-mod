@@ -164,7 +164,9 @@ public class BigProvider extends AppWidgetProvider {
             Intent svc = new Intent(c, RowService.class);
             svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
             // 视图与页面编进 URI，四个列表各自独立绑定，切换后不会串内容
-            svc.setData(Uri.parse("gclass://rows/" + widgetId + "?v=" + uriView + "&p=" + uriPage));
+            String ver = W.prefs(c).getString("widget_data_ver", "");
+            svc.setData(Uri.parse("gclass://rows/" + widgetId + "?v=" + uriView
+                    + "&p=" + uriPage + "&d=" + (ver == null || ver.length() == 0 ? "0" : ver)));
             v.setRemoteAdapter(listId, svc);
 
             Intent click = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
