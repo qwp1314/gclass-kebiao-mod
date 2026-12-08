@@ -9,7 +9,10 @@ public class ModeReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
         boolean tomorrow = W.tomorrowView(c);
-        W.prefs(c).edit().putString("widget_view", tomorrow ? "today" : "tomorrow").commit();
+        W.prefs(c).edit()
+                .putString("widget_view", tomorrow ? "today" : "tomorrow")
+                .putInt("widget_view_seq", W.prefs(c).getInt("widget_view_seq", 0) + 1)
+                .commit();
         Tick.refreshAll(c);
     }
 }

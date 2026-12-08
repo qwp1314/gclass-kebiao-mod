@@ -72,25 +72,54 @@ public class BigProvider extends AppWidgetProvider {
 
         int fwd = W.id(c, "widget_flipper");
         int rev = W.id(c, "widget_flipper_rev");
-        if (tomorrow) {
-            // 今日→明日：正向翻页器从今日页滑到明日页（向左）
+        // 只有用户点了切换才播滑动动画；每分钟刷新、App 同步、从别的 App 返回桌面
+        // 都直接换页，避免每次重建时又滑一次显得闪一下
+        int seq = W.prefs(c).getInt("widget_view_seq", 0);
+        int rendered = W.prefs(c).getInt("widget_view_rendered", -1);
+        boolean animate = seq != rendered;
+        if (animate) {
+            W.prefs(c).edit().putInt("widget_view_rendered", seq).commit();
+            if (tomorrow) {
+                if (fwd != 0) {
+                    v.setViewVisibility(fwd, 0);
+                    v.setInt(fwd, "setDisplayedChild", 1);
+                }
+                if (rev != 0) {
+                    v.setViewVisibility(rev, 8);
+                    v.setInt(rev, "setDisplayedChild", 0);
+                }
+            } else {
+                if (rev != 0) {
+                    v.setViewVisibility(rev, 0);
+                    v.setInt(rev, "setDisplayedChild", 1);
+                }
+                if (fwd != 0) {
+                    v.setViewVisibility(fwd, 8);
+                    v.setInt(fwd, "setDisplayedChild", 0);
+                }
+            }
+        } else {
+            // 先把两个翻页器收起来再定位到目标页，最后只显示目标那个：整个过程不触发动画
             if (fwd != 0) {
-                v.setViewVisibility(fwd, 0);
-                v.setInt(fwd, "setDisplayedChild", 1);
+                v.setViewVisibility(fwd, 8);
             }
             if (rev != 0) {
                 v.setViewVisibility(rev, 8);
-                v.setInt(rev, "setDisplayedChild", 0);
-            }
-        } else {
-            // 明日→今日：反向翻页器从明日页滑到今日页（向右）
-            if (rev != 0) {
-                v.setViewVisibility(rev, 0);
-                v.setInt(rev, "setDisplayedChild", 1);
             }
             if (fwd != 0) {
-                v.setViewVisibility(fwd, 8);
-                v.setInt(fwd, "setDisplayedChild", 0);
+                v.setInt(fwd, "setDisplayedChild", tomorrow ? 1 : 0);
+            }
+            if (rev != 0) {
+                v.setInt(rev, "setDisplayedChild", tomorrow ? 0 : 1);
+            }
+            if (tomorrow) {
+                if (fwd != 0) {
+                    v.setViewVisibility(fwd, 0);
+                }
+            } else {
+                if (rev != 0) {
+                    v.setViewVisibility(rev, 0);
+                }
             }
         }
 
