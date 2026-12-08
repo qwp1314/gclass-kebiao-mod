@@ -21,21 +21,23 @@ s = re.sub(
     s,
 )
 
-# 2) 追加 release 签名配置（读 env，缺 key 时为空配置）
-s = s.rstrip("\n") + """
-
-android.signingConfigs {
-    release {
-        def ksPath = System.getenv("GCSTORE")
-        if (ksPath != null && file(ksPath).exists()) {
-            storeFile file(ksPath)
-            storePassword System.getenv("GCSTORE_PASS")
-            keyAlias System.getenv("GKEY_ALIAS")
-            keyPassword System.getenv("GKEY_PASS")
+# 2) 在 android {} 块开头插入 release 签名配置（必须早于 buildTypes 引用）
+block = """
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("GCSTORE")
+            if (ksPath != null && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("GCSTORE_PASS")
+                keyAlias System.getenv("GKEY_ALIAS")
+                keyPassword System.getenv("GKEY_PASS")
+            }
         }
     }
-}
 """
+m = re.search(r"android\s*\{\n", s)
+assert m, "android block not found"
+s = s[: m.end()] + block + s[m.end():]
 
 path.write_text(s, encoding="utf-8")
 print("patched android/app/build.gradle signing config")
