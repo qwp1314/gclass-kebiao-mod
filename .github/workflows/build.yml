@@ -40,6 +40,9 @@ jobs:
       - name: Bootstrap Android platform shell
         run: flutter create --org com.arousx --project-name gdbtu_kebiao --platforms android .
 
+      - name: Patch release signing config (env driven)
+        run: python3 tools/patch_android_signing.py
+
       - name: Apply upstream native patches (widgets, desugaring, manifest)
         run: node scripts/prepare_native.mjs
 
@@ -139,7 +142,8 @@ jobs:
             && gh release delete "$TAG" -R "$GITHUB_REPOSITORY" --yes >/dev/null 2>&1 || true
           NOTES_FILE="RELEASE_NOTES.md"
           [ -f "$NOTES_FILE" ] || echo "v$VER" > "$NOTES_FILE"
+          cp dist/app-release.apk "dist/GClass-kebiao-v$VER.apk"
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
             --title "GClass 课刻 v$VER" \
             --notes-file "$NOTES_FILE" \
-            "dist/app-release.apk#GClass-课刻-v$VER.apk"
+            "dist/GClass-kebiao-v$VER.apk"
