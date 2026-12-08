@@ -68,7 +68,7 @@ class WidgetService {
       };
 
       if (!data.hasAnyCourses) {
-        await _saveAll({
+        final emptyPayload = <String, String>{
           'widget_mode': 'empty',
           'widget_header': 'GClass 课刻',
           'widget_header_tomorrow': tomorrowHeader,
@@ -76,9 +76,10 @@ class WidgetService {
           'widget_list_json_tomorrow': '[]',
           'widget_list_date': _dateKey(today0),
           'widget_updated_at': now.toIso8601String(),
-          'widget_data_ver': now.millisecondsSinceEpoch.toString(),
           ...small,
-        });
+        };
+        emptyPayload['widget_data_ver'] = _fingerprint(emptyPayload);
+        await _saveAll(emptyPayload);
         return;
       }
 
@@ -88,7 +89,7 @@ class WidgetService {
       }).toList();
       final todayDone = todayCourses.isNotEmpty && todayRemaining.isEmpty;
 
-      await _saveAll({
+      final payload = <String, String>{
         'widget_mode': 'auto',
         'widget_header': todayHeader,
         'widget_header_tomorrow': tomorrowHeader,
@@ -98,16 +99,17 @@ class WidgetService {
         'widget_list_json': todayDone ? '[]' : _rowsJson(todayCourses, config),
         'widget_list_json_tomorrow': _rowsJson(tomorrowCourses, config),
         'widget_list_date': _dateKey(today0),
-        // 数据版本：App 内任何改动（课程时间、作息、换校区）都会改变它，
-        // 原生侧把它编进列表 URI，强制桌面重建列表，避免继续显示旧课时
-        'widget_data_ver': now.millisecondsSinceEpoch.toString(),
         'widget_next_badge': small['next1_badge'] ?? '',
         'widget_next_title': small['next1_title'] ?? '',
         'widget_next_room': small['next1_room'] ?? '',
         'widget_next_time': small['next1_time'] ?? '',
         'widget_updated_at': now.toIso8601String(),
         ...small,
-      });
+      };
+      // 数据版本取内容指纹：内容没变就不换绑定地址，桌面无需重建列表（避免闪一下）；
+      // 内容变了（改课程、改作息、换校区）指纹随之变化，强制重建
+      payload['widget_data_ver'] = _fingerprint(payload);
+      await _saveAll(payload);
     } catch (_) {
       // Never block main UI if widget sync fails
     }
@@ -188,6 +190,26 @@ class WidgetService {
       '${prefix}_time': '',
       '${prefix}_label': '',
     };
+  }
+
+  /// 内容指纹（FNV-1a 32 位），忽略时间戳类字段
+  static String _fingerprint(Map<String, String> values) {
+    final relevant = values.entries
+        // 倒计时类文案随时间变化，不该影响指纹，否则每次都重建列表
+        .where((e) =>
+            e.key != 'widget_updated_at' &&
+            e.key != 'widget_data_ver' &&
+            !e.key.startsWith('widget_next_') &&
+            !e.key.contains('label'))
+        .map((e) => '${e.key}=${e.value}')
+        .toList()
+      ..sort();
+    var hash = 0x811c9dc5;
+    for (final unit in relevant.join('\u0001').codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xFFFFFFFF;
+    }
+    return hash.toRadixString(16);
   }
 
   Future<void> _saveAll(Map<String, String> values) async {
