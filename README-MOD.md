@@ -68,3 +68,11 @@ flutter pub get && flutter build apk --release
 ## 免责
 
 非官方改版，与作者 ArousX 无关；上游若更新（1.0.3+）需重新打补丁。仅个人学习与自用。
+
+## 应用内更新（对接自己的 GitHub Releases）
+
+- 检查更新地址：`https://api.github.com/repos/qwp1314/gclass-kebiao-mod/releases/latest`（仓库需为 public，否则匿名请求 404）
+- 版本号规则：Release 的 tag 形如 `v1.0.3+5`，`+` 后即 versionCode；App 用 versionCode 优先、再比 semver 判断是否为新版
+- 更新内容：取 Release 正文（`RELEASE_NOTES.md`），每条一行，自动去掉 `-`、`**` 等 Markdown 符号
+- 安装包：取 Release 里第一个 `.apk` 资产，直接走 `browser_download_url` 下载，大小显示用资产的 `size`
+- 发新版：改 `RELEASE_NOTES.md` → 跑 `tools/release.sh 1.0.3+5`，CI 会解码 `KEYSTORE_BASE64` 用同一套签名（`b40c6df5…`）打 release 包并自动建 Release，保证能覆盖安装
