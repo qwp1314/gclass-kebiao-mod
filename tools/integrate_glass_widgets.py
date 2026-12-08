@@ -62,6 +62,7 @@ def main() -> int:
     for sub, target in (
         ("layout", res / "layout"),
         ("drawable", res / "drawable"),
+        ("drawable-night", res / "drawable-night"),
         ("values", res / "values"),
         ("values-night", res / "values-night"),
         ("xml", res / "xml"),
