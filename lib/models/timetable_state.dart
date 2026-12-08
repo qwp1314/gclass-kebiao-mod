@@ -29,7 +29,9 @@ class TimetableData {
 
   // User preferences
   final String campusId; // 'xinghu' | 'dawang'
-  final List<BellPeriod>? customBellSchedule;
+
+  /// 每个校区各自保存的自定义作息（校区 id → 节次列表），换校区不会互相覆盖
+  final Map<String, List<BellPeriod>> customBellSchedules;
   final bool reminderEnabled;
   final bool calendarReminderEnabled;
   final int reminderMinutesBefore;
@@ -45,7 +47,7 @@ class TimetableData {
     this.unslottedCourses = const [],
     this.exemptCourseNames = const [],
     this.campusId = AppRemoteConfig.campusXinghu,
-    this.customBellSchedule,
+    this.customBellSchedules = const {},
     this.reminderEnabled = true,
     this.calendarReminderEnabled = false,
     this.reminderMinutesBefore = 15,
@@ -53,8 +55,16 @@ class TimetableData {
     this.hasCompletedOnboarding = false,
   });
 
-  bool get hasCustomBellSchedule =>
-      customBellSchedule != null && customBellSchedule!.isNotEmpty;
+  /// 当前校区的自定义作息
+  List<BellPeriod>? get customBellSchedule => customBellSchedules[campusId];
+
+  List<BellPeriod>? customBellScheduleFor(String campus) =>
+      customBellSchedules[campus];
+
+  bool get hasCustomBellSchedule {
+    final c = customBellSchedules[campusId];
+    return c != null && c.isNotEmpty;
+  }
 
   bool get hasAnyCourses => courses.isNotEmpty || unslottedCourses.isNotEmpty;
 
@@ -164,7 +174,7 @@ class TimetableData {
     List<UnslottedCourse>? unslottedCourses,
     List<String>? exemptCourseNames,
     String? campusId,
-    List<BellPeriod>? customBellSchedule,
+    Map<String, List<BellPeriod>>? customBellSchedules,
     bool clearCustomBellSchedule = false,
     bool? reminderEnabled,
     bool? calendarReminderEnabled,
@@ -172,6 +182,12 @@ class TimetableData {
     bool? showNonCurrentWeekInGrid,
     bool? hasCompletedOnboarding,
   }) {
+    final nextCampus = campusId ?? this.campusId;
+    var nextSchedules = customBellSchedules ?? this.customBellSchedules;
+    if (clearCustomBellSchedule) {
+      nextSchedules = Map<String, List<BellPeriod>>.of(this.customBellSchedules)
+        ..remove(nextCampus);
+    }
     return TimetableData(
       semesterName: semesterName ?? this.semesterName,
       semesterStartMonday: semesterStartMonday ?? this.semesterStartMonday,
@@ -180,10 +196,8 @@ class TimetableData {
       courses: courses ?? this.courses,
       unslottedCourses: unslottedCourses ?? this.unslottedCourses,
       exemptCourseNames: exemptCourseNames ?? this.exemptCourseNames,
-      campusId: campusId ?? this.campusId,
-      customBellSchedule: clearCustomBellSchedule
-          ? null
-          : (customBellSchedule ?? this.customBellSchedule),
+      campusId: nextCampus,
+      customBellSchedules: nextSchedules,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
       calendarReminderEnabled:
           calendarReminderEnabled ?? this.calendarReminderEnabled,
@@ -218,6 +232,8 @@ class TimetableData {
         ((json['unslottedCourses'] as List<dynamic>?) ?? const [])
             .map((e) => UnslottedCourse.fromJson(e as Map<String, dynamic>))
             .toList();
+    final campusId = json['campusId'] as String? ?? AppRemoteConfig.campusXinghu;
+    final schedules = _parseCustomSchedules(json, campusId);
     return TimetableData(
       semesterName: json['semesterName'] as String? ??
           fallbackConfig.semesterFallback.name,
@@ -233,11 +249,8 @@ class TimetableData {
       exemptCourseNames: ((json['exemptCourseNames'] as List<dynamic>?) ?? const [])
           .map((e) => e.toString())
           .toList(),
-      campusId: json['campusId'] as String? ?? AppRemoteConfig.campusXinghu,
-      customBellSchedule: (json['customBellSchedule'] as List<dynamic>?)
-          ?.whereType<Map<String, dynamic>>()
-          .map(BellPeriod.fromJson)
-          .toList(),
+      campusId: campusId,
+      customBellSchedules: schedules,
       reminderEnabled: json['reminderEnabled'] as bool? ?? true,
       calendarReminderEnabled:
           json['calendarReminderEnabled'] as bool? ?? false,
@@ -250,6 +263,36 @@ class TimetableData {
     );
   }
 
+  /// 兼容旧数据：老的全局 `customBellSchedule` 归到当时所在校区
+  static Map<String, List<BellPeriod>> _parseCustomSchedules(
+    Map<String, dynamic> json,
+    String campusId,
+  ) {
+    final result = <String, List<BellPeriod>>{};
+    final rawMap = json['customBellSchedules'];
+    if (rawMap is Map) {
+      for (final entry in rawMap.entries) {
+        final key = entry.key.toString();
+        final raw = entry.value;
+        if (raw is! List) continue;
+        final parsed = raw
+            .whereType<Map<String, dynamic>>()
+            .map(BellPeriod.fromJson)
+            .toList();
+        if (parsed.isNotEmpty) result[key] = parsed;
+      }
+    }
+    final legacy = json['customBellSchedule'];
+    if (legacy is List && result.isEmpty) {
+      final parsed = legacy
+          .whereType<Map<String, dynamic>>()
+          .map(BellPeriod.fromJson)
+          .toList();
+      if (parsed.isNotEmpty) result[campusId] = parsed;
+    }
+    return result;
+  }
+
   Map<String, dynamic> toJson() => {
         'semesterName': semesterName,
         'semesterStartMonday': semesterStartMonday,
@@ -259,9 +302,10 @@ class TimetableData {
         'unslottedCourses': unslottedCourses.map((e) => e.toJson()).toList(),
         'exemptCourseNames': exemptCourseNames,
         'campusId': campusId,
-        if (customBellSchedule != null && customBellSchedule!.isNotEmpty)
-          'customBellSchedule':
-              customBellSchedule!.map((e) => e.toJson()).toList(),
+        if (customBellSchedules.isNotEmpty)
+          'customBellSchedules': customBellSchedules.map(
+            (k, v) => MapEntry(k, v.map((e) => e.toJson()).toList()),
+          ),
         'reminderEnabled': reminderEnabled,
         'calendarReminderEnabled': calendarReminderEnabled,
         'reminderMinutesBefore': reminderMinutesBefore,

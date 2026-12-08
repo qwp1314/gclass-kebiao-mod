@@ -186,11 +186,9 @@ class AppController extends ChangeNotifier {
     if (reminderEnabled) {
       await _notificationService.requestPermission();
     }
-    final campusChanged = _data.campusId != campusId;
     _data = _data.copyWith(
       hasCompletedOnboarding: true,
       campusId: campusId,
-      clearCustomBellSchedule: campusChanged,
       reminderEnabled: reminderEnabled,
       reminderMinutesBefore: reminderMinutesBefore,
     );
@@ -253,21 +251,22 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> setCampus(String campusId) async {
-    if (_data.campusId == campusId && !_data.hasCustomBellSchedule) return;
-    _data = _data.copyWith(
-      campusId: campusId,
-      clearCustomBellSchedule: true,
-    );
+    if (_data.campusId == campusId) return;
+    // 自定义作息按校区各存一份，换校区只切换当前生效的那份，不丢弃
+    _data = _data.copyWith(campusId: campusId);
     await _storageService.saveTimetable(_data);
     notifyListeners();
     await _syncSideEffects();
   }
 
   Future<void> setCustomBellSchedule(List<BellPeriod>? customSchedule) async {
-    _data = _data.copyWith(
-      customBellSchedule: customSchedule,
-      clearCustomBellSchedule: customSchedule == null || customSchedule.isEmpty,
-    );
+    final next = Map<String, List<BellPeriod>>.of(_data.customBellSchedules);
+    if (customSchedule == null || customSchedule.isEmpty) {
+      next.remove(_data.campusId);
+    } else {
+      next[_data.campusId] = customSchedule;
+    }
+    _data = _data.copyWith(customBellSchedules: next);
     await _storageService.saveTimetable(_data);
     notifyListeners();
     await _syncSideEffects();
