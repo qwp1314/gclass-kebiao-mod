@@ -15,9 +15,11 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
     };
 
     private final Context ctx;
+    private final boolean tomorrowView;
     private List<Row> rows = new ArrayList<Row>();
 
-    RowFactory(Context c) {
+    RowFactory(Context c, boolean tomorrowView) {
+        this.tomorrowView = tomorrowView;
         this.ctx = c;
     }
 
@@ -32,7 +34,7 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
     }
 
     private void refresh() {
-        rows = W.rows(ctx);
+        rows = W.rows(ctx, tomorrowView);
     }
 
     @Override

@@ -7,6 +7,9 @@ import android.widget.RemoteViewsService;
 public class RowService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
-        return new RowFactory(getApplicationContext());
+        boolean tomorrow = intent != null
+                && intent.getData() != null
+                && "tomorrow".equals(intent.getData().getQueryParameter("v"));
+        return new RowFactory(getApplicationContext(), tomorrow);
     }
 }

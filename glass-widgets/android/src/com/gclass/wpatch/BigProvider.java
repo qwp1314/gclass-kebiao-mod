@@ -100,7 +100,9 @@ public class BigProvider extends AppWidgetProvider {
             v.setViewVisibility(listId, empty ? 8 : 0);
             Intent svc = new Intent(c, RowService.class);
             svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
-            svc.setData(Uri.parse("gclass://rows/" + widgetId));
+            // 视图编进 URI：切换「今日/明日」时身份不同，列表必定重新绑定当前那一栏
+            svc.setData(Uri.parse("gclass://rows/" + widgetId
+                    + (tomorrow ? "?v=tomorrow" : "?v=today")));
             v.setRemoteAdapter(listId, svc);
             v.setEmptyView(listId, emptyId);
 

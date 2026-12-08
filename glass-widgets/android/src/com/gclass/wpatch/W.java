@@ -94,9 +94,14 @@ final class W {
     }
 
     static List<Row> rows(Context c) {
+        return rows(c, tomorrowView(c));
+    }
+
+    /** 按显式指定的视图取行，避免标题与列表来自不同一次读取 */
+    static List<Row> rows(Context c, boolean tomorrowView) {
         List<Row> out = new ArrayList<Row>();
         String raw = prefs(c).getString(
-                tomorrowView(c) ? "widget_list_json_tomorrow" : "widget_list_json", "");
+                tomorrowView ? "widget_list_json_tomorrow" : "widget_list_json", "");
         if (raw == null || raw.length() == 0) {
             raw = prefs(c).getString("widget_list_json", "");
         }
