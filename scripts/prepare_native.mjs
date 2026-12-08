@@ -68,8 +68,9 @@ function patchAndroidGradle() {
     const pgLine = isKts
       ? '            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")\n'
       : "            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'\n";
-    if (/release\s*\{/.test(content)) {
-      content = content.replace(/release\s*\{/, `release {\n${pgLine}`);
+    // 只往 buildTypes 里的 release 插入，避免落进 signingConfigs.release（SigningConfig 没有 proguardFiles 方法）
+    if (/buildTypes\s*\{\s*release\s*\{/.test(content)) {
+      content = content.replace(/buildTypes\s*\{\s*release\s*\{/, `buildTypes {\n        release {\n${pgLine}`);
     }
   }
 

@@ -40,11 +40,11 @@ jobs:
       - name: Bootstrap Android platform shell
         run: flutter create --org com.arousx --project-name gdbtu_kebiao --platforms android .
 
-      - name: Patch release signing config (env driven)
-        run: python3 tools/patch_android_signing.py
-
       - name: Apply upstream native patches (widgets, desugaring, manifest)
         run: node scripts/prepare_native.mjs
+
+      - name: Patch release signing config (env driven)
+        run: python3 tools/patch_android_signing.py
 
       - name: Integrate liquid-glass widgets into source
         run: python3 tools/integrate_glass_widgets.py
