@@ -58,6 +58,7 @@ final class Tick {
     }
 
     static void refreshAll(Context c) {
+        W.rollover(c);
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));

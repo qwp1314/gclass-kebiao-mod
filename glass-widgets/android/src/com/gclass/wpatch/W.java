@@ -201,6 +201,130 @@ final class W {
         return new long[]{midnight + sa * 60000L, midnight + sb * 60000L};
     }
 
+    /** 跨天自动翻篇：0 点后不打开 App，卡片也按新的一天显示 */
+    static synchronized void rollover(Context c) {
+        SharedPreferences p = prefs(c);
+        String stored = p.getString("widget_list_date", "");
+        String today = todayKey();
+        if (stored == null || stored.length() == 0 || stored.equals(today)) {
+            return;
+        }
+        long storedMs = parseDay(stored);
+        long todayMs = parseDay(today);
+        if (storedMs < 0 || todayMs < 0) {
+            return;
+        }
+        long diff = (todayMs - storedMs) / 86400000L;
+        if (diff <= 0) {
+            return;
+        }
+        SharedPreferences.Editor ed = p.edit();
+        String tomorrowJson = p.getString("widget_list_json_tomorrow", "");
+        boolean canPromote = diff == 1 && tomorrowJson != null
+                && tomorrowJson.trim().length() > 2;
+        // 标题一律换到当天（周次按学期起点推算）
+        ed.putString("widget_header", headerForDay(p.getString("widget_header", ""), stored, today));
+        ed.putString("widget_header_tomorrow", "明日 · " + dayLabel(1));
+        if (canPromote) {
+            // 昨晚写好的「明日」就是今天，整份提上来
+            ed.putString("widget_list_json", tomorrowJson);
+            ed.putString("widget_list_json_tomorrow", "[]");
+            ed.putString("widget_today_state", "have");
+            ed.putString("widget_list_date", today);
+            copyPrefs(p, ed, "next2", "next1");
+            clearPrefs(p, ed, "next2");
+            ed.putString("widget_small_date1", today);
+            ed.putString("widget_small_date2", dayKey(1));
+        } else {
+            // 隔了多天或没有可用的明日数据：保留旧日期戳 => stale，提示打开 App 同步
+            ed.putString("widget_today_state", "none");
+            ed.putString("widget_list_json", "[]");
+            ed.putString("widget_list_json_tomorrow", "[]");
+            clearPrefs(p, ed, "next1");
+            clearPrefs(p, ed, "next2");
+        }
+        ed.commit();
+    }
+
+    private static void copyPrefs(SharedPreferences p, SharedPreferences.Editor ed, String from, String to) {
+        String[] fields = {"_badge", "_title", "_room", "_time", "_label"};
+        for (String f : fields) {
+            ed.putString(to + f, p.getString(from + f, ""));
+        }
+    }
+
+    private static void clearPrefs(SharedPreferences p, SharedPreferences.Editor ed, String prefix) {
+        String[] fields = {"_badge", "_title", "_room", "_time", "_label"};
+        for (String f : fields) {
+            ed.putString(prefix + f, "");
+        }
+    }
+
+    /** 旧标题「第15周 · 周二 12/8」按储藏日期推算到 target 当天 */
+    private static String headerForDay(String oldHeader, String storedDate, String targetDate) {
+        int week = 1;
+        if (oldHeader != null) {
+            int i = oldHeader.indexOf('第');
+            int j = oldHeader.indexOf('周');
+            if (i >= 0 && j > i) {
+                try {
+                    week = Integer.parseInt(oldHeader.substring(i + 1, j).trim());
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        long storedMs = parseDay(storedDate);
+        long targetMs = parseDay(targetDate);
+        if (storedMs > 0 && targetMs > 0) {
+            Calendar cal = Calendar.getInstance();
+            cal.setTimeInMillis(storedMs);
+            int dow = cal.get(Calendar.DAY_OF_WEEK);
+            int dayOfWeekMonday = (dow == Calendar.SUNDAY) ? 7 : dow - 1;
+            long weekStart = storedMs - (dayOfWeekMonday - 1) * 86400000L;
+            long add = (targetMs - weekStart) / (7 * 86400000L);
+            week += (int) add;
+        }
+        return "第" + week + "周 · " + dayLabelOf(targetMs);
+    }
+
+    private static String dayLabel(int offsetDays) {
+        return dayLabelOf(System.currentTimeMillis() + offsetDays * 86400000L);
+    }
+
+    private static String dayLabelOf(long ms) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(ms);
+        String[] names = {"周日", "周一", "周二", "周三", "周四", "周五", "周六"};
+        return names[cal.get(Calendar.DAY_OF_WEEK) - 1] + " "
+                + (cal.get(Calendar.MONTH) + 1) + "/" + cal.get(Calendar.DAY_OF_MONTH);
+    }
+
+    private static String dayKey(int offsetDays) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(System.currentTimeMillis() + offsetDays * 86400000L);
+        int y = cal.get(Calendar.YEAR);
+        int m = cal.get(Calendar.MONTH) + 1;
+        int d = cal.get(Calendar.DAY_OF_MONTH);
+        String mm = m < 10 ? "0" + m : String.valueOf(m);
+        String dd = d < 10 ? "0" + d : String.valueOf(d);
+        return y + "-" + mm + "-" + dd;
+    }
+
+    private static long parseDay(String key) {
+        if (key == null || key.length() < 8) {
+            return -1;
+        }
+        try {
+            String[] parts = key.split("-");
+            Calendar cal = Calendar.getInstance();
+            cal.set(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]) - 1, Integer.parseInt(parts[2]), 0, 0, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            return cal.getTimeInMillis();
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
     static int minutes(String s) {
         if (s == null) {
             return -1;

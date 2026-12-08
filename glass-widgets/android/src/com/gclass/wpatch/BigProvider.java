@@ -19,6 +19,7 @@ public class BigProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager mgr, int[] ids) {
+        W.rollover(c);
         for (int id : ids) {
             RemoteViews v = build(c, id);
             if (v != null) {
