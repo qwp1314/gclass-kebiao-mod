@@ -69,13 +69,32 @@ public class BigProvider extends AppWidgetProvider {
 
         boolean stale = W.stale(c);
         boolean empty = W.rows(c).isEmpty();
+        int blockId = W.id(c, "tv_list_empty_block");
         int emptyId = W.id(c, "tv_list_empty");
+        int emptySubId = W.id(c, "tv_list_empty_sub");
         int listId = W.id(c, "widget_list");
+        String state = W.prefs(c).getString("widget_today_state", "");
+        String line1;
+        String line2 = "点我查看整周课表";
+        if (stale) {
+            line1 = "课表待刷新";
+            line2 = "打开 App 同步一下";
+        } else if (tomorrow) {
+            line1 = "明日暂无排课";
+        } else if ("done".equals(state)) {
+            line1 = "今日的课都上完了";
+            line2 = "好好休息 · 点我查看整周课表";
+        } else {
+            line1 = "今日暂无排课";
+        }
+        if (blockId != 0) {
+            v.setViewVisibility(blockId, empty ? 0 : 8);
+        }
         if (emptyId != 0) {
-            v.setViewVisibility(emptyId, empty ? 0 : 8);
-            v.setTextViewText(emptyId, stale
-                    ? "课表待刷新，打开 App 同步"
-                    : (tomorrow ? "明日暂无排课" : "今日暂无排课"));
+            v.setTextViewText(emptyId, line1);
+        }
+        if (emptySubId != 0) {
+            v.setTextViewText(emptySubId, line2);
         }
         if (listId != 0) {
             v.setViewVisibility(listId, empty ? 8 : 0);

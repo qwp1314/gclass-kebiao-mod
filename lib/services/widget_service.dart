@@ -81,11 +81,20 @@ class WidgetService {
         return;
       }
 
+      final todayRemaining = todayCourses.where((CourseItem c) {
+        final endMin = config.periodOf(c.endPeriod)?.endMinutes ?? 1320;
+        return nowMin < endMin;
+      }).toList();
+      final todayDone = todayCourses.isNotEmpty && todayRemaining.isEmpty;
+
       await _saveAll({
         'widget_mode': 'auto',
         'widget_header': todayHeader,
         'widget_header_tomorrow': tomorrowHeader,
-        'widget_list_json': _rowsJson(todayCourses, config),
+        // 今天最后一节也上完了就收起列表，交给空态显示「今日的课都上完了」
+        'widget_today_state':
+            todayDone ? 'done' : (todayCourses.isEmpty ? 'none' : 'have'),
+        'widget_list_json': todayDone ? '[]' : _rowsJson(todayCourses, config),
         'widget_list_json_tomorrow': _rowsJson(tomorrowCourses, config),
         'widget_list_date': _dateKey(today0),
         'widget_next_badge': small['next1_badge'] ?? '',
