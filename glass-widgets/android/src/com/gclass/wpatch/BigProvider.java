@@ -9,8 +9,9 @@ import android.net.Uri;
 import android.widget.RemoteViews;
 
 /**
- * 4×2「今日课表」大卡：两页（今日 / 明日）放在 ViewFlipper 里，
- * 点右上角按钮切换时整块内容左右滑动换页，每页各有自己的标题与列表。
+ * 4×2「今日课表」大卡：
+ * 两个 ViewFlipper 各放「今日/明日」两页，正向翻页器负责 今日→明日（左滑），
+ * 反向翻页器负责 明日→今日（右滑），每次只显示对应方向的那个。
  */
 public class BigProvider extends AppWidgetProvider {
 
@@ -39,13 +40,12 @@ public class BigProvider extends AppWidgetProvider {
     }
 
     static void notifyLists(Context c, AppWidgetManager mgr, int widgetId) {
-        int today = W.id(c, "widget_list");
-        if (today != 0) {
-            mgr.notifyAppWidgetViewDataChanged(widgetId, today);
-        }
-        int tomorrow = W.id(c, "widget_list_t");
-        if (tomorrow != 0) {
-            mgr.notifyAppWidgetViewDataChanged(widgetId, tomorrow);
+        String[] lists = {"widget_list", "widget_list_t", "widget_list_tr", "widget_list_r"};
+        for (String name : lists) {
+            int listId = W.id(c, name);
+            if (listId != 0) {
+                mgr.notifyAppWidgetViewDataChanged(widgetId, listId);
+            }
         }
     }
 
@@ -62,14 +62,36 @@ public class BigProvider extends AppWidgetProvider {
         }
 
         boolean tomorrow = W.tomorrowView(c);
-        int flipper = W.id(c, "widget_flipper");
-        if (flipper != 0) {
-            // 换页即换栏：0=今日页，1=明日页
-            v.setInt(flipper, "setDisplayedChild", tomorrow ? 1 : 0);
-        }
 
-        fillPage(v, c, widgetId, false, tomorrow);
-        fillPage(v, c, widgetId, true, tomorrow);
+        // 四个页面都先填好内容，翻到哪一页都有数据
+        fillPage(v, c, widgetId, false, "", "today", "f");
+        fillPage(v, c, widgetId, true, "_t", "tomorrow", "f");
+        fillPage(v, c, widgetId, true, "_tr", "tomorrow", "r");
+        fillPage(v, c, widgetId, false, "_r", "today", "r");
+
+        int fwd = W.id(c, "widget_flipper");
+        int rev = W.id(c, "widget_flipper_rev");
+        if (tomorrow) {
+            // 今日→明日：正向翻页器从今日页滑到明日页（向左）
+            if (fwd != 0) {
+                v.setViewVisibility(fwd, 0);
+                v.setInt(fwd, "setDisplayedChild", 1);
+            }
+            if (rev != 0) {
+                v.setViewVisibility(rev, 8);
+                v.setInt(rev, "setDisplayedChild", 0);
+            }
+        } else {
+            // 明日→今日：反向翻页器从明日页滑到今日页（向右）
+            if (rev != 0) {
+                v.setViewVisibility(rev, 0);
+                v.setInt(rev, "setDisplayedChild", 1);
+            }
+            if (fwd != 0) {
+                v.setViewVisibility(fwd, 8);
+                v.setInt(fwd, "setDisplayedChild", 0);
+            }
+        }
 
         if (root != 0) {
             Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
@@ -83,10 +105,9 @@ public class BigProvider extends AppWidgetProvider {
         return v;
     }
 
-    /** pageTomorrow=true 填明日页，否则填今日页（控件 id 带 _t 后缀区分） */
+    /** sfx 是控件 id 后缀；uriView/uriPage 决定列表数据源指向哪一栏 */
     private static void fillPage(RemoteViews v, Context c, int widgetId,
-            boolean pageTomorrow, boolean currentTomorrowView) {
-        String sfx = pageTomorrow ? "_t" : "";
+            boolean pageTomorrow, String sfx, String uriView, String uriPage) {
         boolean stale = W.stale(c);
         String state = W.prefs(c).getString("widget_today_state", "");
         boolean empty = W.rows(c, pageTomorrow).isEmpty();
@@ -142,15 +163,15 @@ public class BigProvider extends AppWidgetProvider {
             v.setViewVisibility(listId, empty ? 8 : 0);
             Intent svc = new Intent(c, RowService.class);
             svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
-            // 视图编进 URI：切换「今日/明日」时身份不同，列表必定重新绑定当前那一栏
-            svc.setData(Uri.parse("gclass://rows/" + widgetId
-                    + (pageTomorrow ? "?v=tomorrow&p=t" : "?v=today&p=t")));
+            // 视图与页面编进 URI，四个列表各自独立绑定，切换后不会串内容
+            svc.setData(Uri.parse("gclass://rows/" + widgetId + "?v=" + uriView + "&p=" + uriPage));
             v.setRemoteAdapter(listId, svc);
 
             Intent click = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
             if (click != null) {
                 click.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                PendingIntent tpl = PendingIntent.getActivity(c, 601 + (pageTomorrow ? 1 : 0), click,
+                int rc = 601 + Math.abs((sfx.hashCode() % 50));
+                PendingIntent tpl = PendingIntent.getActivity(c, rc, click,
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                 v.setPendingIntentTemplate(listId, tpl);
             }

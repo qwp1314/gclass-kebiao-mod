@@ -63,6 +63,8 @@ final class Tick {
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
         int listId = W.id(c, "widget_list");
         int listIdT = W.id(c, "widget_list_t");
+        int listIdTr = W.id(c, "widget_list_tr");
+        int listIdR = W.id(c, "widget_list_r");
         if (small != null) {
             for (int id : small) {
                 android.widget.RemoteViews v = SmallProvider.build(c);
@@ -82,6 +84,12 @@ final class Tick {
                 }
                 if (listIdT != 0) {
                     mgr.notifyAppWidgetViewDataChanged(id, listIdT);
+                }
+                if (listIdTr != 0) {
+                    mgr.notifyAppWidgetViewDataChanged(id, listIdTr);
+                }
+                if (listIdR != 0) {
+                    mgr.notifyAppWidgetViewDataChanged(id, listIdR);
                 }
             }
         }
