@@ -63,6 +63,7 @@ def main() -> int:
         ("layout", res / "layout"),
         ("drawable", res / "drawable"),
         ("drawable-night", res / "drawable-night"),
+        ("anim", res / "anim"),
         ("values", res / "values"),
         ("values-night", res / "values-night"),
         ("xml", res / "xml"),

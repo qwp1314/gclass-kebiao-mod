@@ -75,7 +75,12 @@ final class W {
     }
 
     static String header(Context c) {
-        String key = tomorrowView(c) ? "widget_header_tomorrow" : "widget_header";
+        return headerFor(c, tomorrowView(c));
+    }
+
+    /** 指定栏的标题 */
+    static String headerFor(Context c, boolean tomorrowView) {
+        String key = tomorrowView ? "widget_header_tomorrow" : "widget_header";
         String s = prefs(c).getString(key, "");
         if (s == null || s.length() == 0) {
             s = prefs(c).getString("widget_header", "");
