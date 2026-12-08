@@ -37,21 +37,20 @@ class WidgetService {
     try {
       final now = DateTime.now();
       final nowMin = now.hour * 60 + now.minute;
-      final primary = data.resolvePrimaryDay(now, config);
-      final dowLabel = _weekdayNames[primary.date.weekday];
-      final header = primary.isTomorrowPreview
-          ? '明日预告 · 第${primary.weekNumber}周 $dowLabel'
-          : '第${primary.weekNumber}周 · $dowLabel ${primary.date.month}/${primary.date.day}';
+      final today0 = DateTime(now.year, now.month, now.day);
+      final tomorrow0 = today0.add(const Duration(days: 1));
+      final todayCourses = data.coursesForDate(today0);
+      final tomorrowCourses = data.coursesForDate(tomorrow0);
+      final todayWeek = data.weekNumberForDate(today0);
+      final todayHeader =
+          '第$todayWeek周 · ${_weekdayNames[today0.weekday]} ${today0.month}/${today0.day}';
+      final tomorrowHeader =
+          '明日 · ${_weekdayNames[tomorrow0.weekday]} ${tomorrow0.month}/${tomorrow0.day}';
 
-      // 小卡（下一节课）只讲今天：今天课上完显示已下课；同时预写一份明天，
-      // 这样第二天没打开 App 也不至于显示成昨天的课
-      final todayDay = DateTime(now.year, now.month, now.day);
-      final tomorrowDay = todayDay.add(const Duration(days: 1));
-      final todayCourses = data.coursesForDate(todayDay);
-      final tomorrowCourses = data.coursesForDate(tomorrowDay);
+      // 小卡（下一节课）只讲今天；大卡分「今日」「明日」两栏，各写一份数据
       final small = <String, String>{
-        'widget_small_date1': _dateKey(todayDay),
-        'widget_small_date2': _dateKey(tomorrowDay),
+        'widget_small_date1': _dateKey(today0),
+        'widget_small_date2': _dateKey(tomorrow0),
         ..._smallSet(
           'next1',
           todayCourses,
@@ -72,85 +71,27 @@ class WidgetService {
         await _saveAll({
           'widget_mode': 'empty',
           'widget_header': 'GClass 课刻',
-          'widget_next_badge': '未同步',
-          'widget_next_title': '点我导入课表',
-          'widget_next_room': '首次登录自动同步',
-          'widget_next_time': '之后离线秒开',
+          'widget_header_tomorrow': tomorrowHeader,
           'widget_list_json': '[]',
+          'widget_list_json_tomorrow': '[]',
+          'widget_list_date': _dateKey(today0),
           'widget_updated_at': now.toIso8601String(),
           ...small,
         });
         return;
       }
-
-      if (primary.courses.isEmpty) {
-        await _saveAll({
-          'widget_mode': 'free',
-          'widget_header': header,
-          'widget_next_badge': '今日无课',
-          'widget_next_title': '好好休息一下',
-          'widget_next_room': '今明两天暂无排课',
-          'widget_next_time': '点击查看整周课表',
-          'widget_list_json': '[]',
-          'widget_updated_at': now.toIso8601String(),
-          ...small,
-        });
-        return;
-      }
-
-      // Filter remaining classes if showing today, or all classes if tomorrow preview
-      final remaining = primary.isTomorrowPreview
-          ? primary.courses
-          : primary.courses.where((c) {
-              final endMin = config.periodOf(c.endPeriod)?.endMinutes ?? 1320;
-              return nowMin < endMin;
-            }).toList();
-
-      final listToDisplay = remaining.isNotEmpty ? remaining : primary.courses;
-      final nextCourse = listToDisplay.first;
-      final nextStart = config.periodOf(nextCourse.startPeriod);
-      final nextEnd = config.periodOf(nextCourse.endPeriod);
-      final isOngoing = !primary.isTomorrowPreview &&
-          nextStart != null &&
-          nextEnd != null &&
-          nowMin >= nextStart.startMinutes &&
-          nowMin < nextEnd.endMinutes;
-
-      final badge = primary.isTomorrowPreview
-          ? '明日首节'
-          : isOngoing
-              ? '正在上课'
-              : '下一节课';
-
-      final listItems = listToDisplay.take(4).map((c) {
-        final s = config.periodOf(c.startPeriod)?.start ?? '';
-        final e = config.periodOf(c.endPeriod)?.end ?? '';
-        final pLabel = c.startPeriod == c.endPeriod
-            ? '第${c.startPeriod}节'
-            : '${c.startPeriod}-${c.endPeriod}节';
-        return {
-          'name': c.name,
-          'room': c.location.isEmpty ? '教室待定' : c.location,
-          'time': '$s-$e',
-          'periodLabel': pLabel,
-          'teacher': c.teacher,
-        };
-      }).toList();
-
-      final nextPeriodLabel = nextCourse.startPeriod == nextCourse.endPeriod
-          ? '第${nextCourse.startPeriod}节'
-          : '${nextCourse.startPeriod}-${nextCourse.endPeriod}节';
 
       await _saveAll({
-        'widget_mode': primary.isTomorrowPreview ? 'tomorrow' : 'today',
-        'widget_header': header,
-        'widget_next_badge': badge,
-        'widget_next_title': nextCourse.name,
-        'widget_next_room':
-            nextCourse.location.isEmpty ? '教室待定' : nextCourse.location,
-        'widget_next_time':
-            '${config.timeRangeLabel(nextCourse.startPeriod, nextCourse.endPeriod)} · $nextPeriodLabel',
-        'widget_list_json': jsonEncode(listItems),
+        'widget_mode': 'auto',
+        'widget_header': todayHeader,
+        'widget_header_tomorrow': tomorrowHeader,
+        'widget_list_json': _rowsJson(todayCourses, config),
+        'widget_list_json_tomorrow': _rowsJson(tomorrowCourses, config),
+        'widget_list_date': _dateKey(today0),
+        'widget_next_badge': small['next1_badge'] ?? '',
+        'widget_next_title': small['next1_title'] ?? '',
+        'widget_next_room': small['next1_room'] ?? '',
+        'widget_next_time': small['next1_time'] ?? '',
         'widget_updated_at': now.toIso8601String(),
         ...small,
       });
@@ -159,6 +100,26 @@ class WidgetService {
     }
   }
 
+
+
+  /// 大卡列表：整天的课都列出来，当日全部结束后照样显示（已下课）
+  static String _rowsJson(List<CourseItem> courses, AppRemoteConfig config) {
+    final items = <Map<String, String>>[];
+    for (final c in courses.take(8)) {
+      final s = config.periodOf(c.startPeriod)?.start ?? '';
+      final e = config.periodOf(c.endPeriod)?.end ?? '';
+      items.add({
+        'name': c.name,
+        'room': c.location.isEmpty ? '教室待定' : c.location,
+        'time': '$s-$e',
+        'periodLabel': c.startPeriod == c.endPeriod
+            ? '第${c.startPeriod}节'
+            : '${c.startPeriod}-${c.endPeriod}节',
+        'teacher': c.teacher,
+      });
+    }
+    return jsonEncode(items);
+  }
 
   static String _dateKey(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

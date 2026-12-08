@@ -50,28 +50,32 @@ public class BigProvider extends AppWidgetProvider {
             v.setInt(root, "setBackgroundResource", bg);
         }
 
-        boolean tomorrow = W.tomorrow(c);
+        boolean tomorrow = W.tomorrowView(c);
         int headerId = W.id(c, "tv_list_header");
         if (headerId != 0) {
             v.setTextViewText(headerId, W.header(c));
         }
+        // 右上角切换：今天栏显示「明日」，明日栏显示「今日」
         int toggleId = W.id(c, "widget_mode_toggle");
         if (toggleId != 0) {
-            v.setTextViewText(toggleId, tomorrow ? "明日" : "今日");
-            Intent toggle = new Intent(c, ModeReceiver.class);
-            toggle.setAction(ACTION_TOGGLE);
-            toggle.setData(Uri.parse("gclass://toggle/" + widgetId));
-            PendingIntent pi = PendingIntent.getBroadcast(c, 502 + widgetId, toggle,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            v.setOnClickPendingIntent(toggleId, pi);
+            v.setViewVisibility(toggleId, 0);
+            v.setTextViewText(toggleId, tomorrow ? "今日" : "明日");
+            Intent tg = new Intent(c, ModeReceiver.class);
+            tg.setAction(ACTION_TOGGLE);
+            PendingIntent tp = PendingIntent.getBroadcast(c, 502,
+                    tg, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            v.setOnClickPendingIntent(toggleId, tp);
         }
 
+        boolean stale = W.stale(c);
         boolean empty = W.rows(c).isEmpty();
         int emptyId = W.id(c, "tv_list_empty");
         int listId = W.id(c, "widget_list");
         if (emptyId != 0) {
             v.setViewVisibility(emptyId, empty ? 0 : 8);
-            v.setTextViewText(emptyId, tomorrow ? "明日暂无排课" : "今日暂无排课");
+            v.setTextViewText(emptyId, stale
+                    ? "课表待刷新，打开 App 同步"
+                    : (tomorrow ? "明日暂无排课" : "今日暂无排课"));
         }
         if (listId != 0) {
             v.setViewVisibility(listId, empty ? 8 : 0);

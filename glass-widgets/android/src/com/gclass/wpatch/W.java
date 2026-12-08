@@ -60,19 +60,46 @@ final class W {
         return id;
     }
 
+    static String view(Context c) {
+        String v = prefs(c).getString("widget_view", "");
+        if (v == null || v.length() == 0) {
+            // 兼容旧版：从前用 widget_mode=tomorrow 表示手动切到了明日
+            String m = prefs(c).getString("widget_mode", "");
+            v = "tomorrow".equals(m) ? "tomorrow" : "today";
+        }
+        return v;
+    }
+
+    static boolean tomorrowView(Context c) {
+        return "tomorrow".equals(view(c));
+    }
+
     static String header(Context c) {
-        String s = prefs(c).getString("widget_header", "");
+        String key = tomorrowView(c) ? "widget_header_tomorrow" : "widget_header";
+        String s = prefs(c).getString(key, "");
+        if (s == null || s.length() == 0) {
+            s = prefs(c).getString("widget_header", "");
+        }
         return (s == null || s.length() == 0) ? "今日课表" : s;
     }
 
+    /** 快照不是今天的（跨天没打开 App），列表不展示旧课 */
+    static boolean stale(Context c) {
+        String d = prefs(c).getString("widget_list_date", "");
+        return d.length() > 0 && !d.equals(todayKey());
+    }
+
     static boolean tomorrow(Context c) {
-        String m = prefs(c).getString("widget_mode", "auto");
-        return "tomorrow".equals(m);
+        return tomorrowView(c);
     }
 
     static List<Row> rows(Context c) {
         List<Row> out = new ArrayList<Row>();
-        String raw = prefs(c).getString("widget_list_json", "");
+        String raw = prefs(c).getString(
+                tomorrowView(c) ? "widget_list_json_tomorrow" : "widget_list_json", "");
+        if (raw == null || raw.length() == 0) {
+            raw = prefs(c).getString("widget_list_json", "");
+        }
         if (raw == null || raw.length() == 0) {
             return out;
         }
@@ -215,9 +242,9 @@ final class W {
         return dash > 0 ? r.time.substring(0, dash).trim() : r.time;
     }
 
-    /** 大卡行内：距上课 X / 上课中 · 剩 X / 已下课；明日显示明日时刻 */
+    /** 大卡行内：距上课 X / 上课中 · 剩 X / 已下课；明日栏只给时刻，不给倒计时 */
     static String rowCountdown(Context c, Row r, long now) {
-        if (tomorrow(c)) {
+        if (tomorrowView(c)) {
             return "明日 " + startText(r);
         }
         if (now < r.start) {
