@@ -95,6 +95,8 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
 
     @Override
     public boolean hasStableIds() {
-        return true;
+        // 必须为 false：稳定 id 会让 RemoteViewsAdapter 复用旧行视图，
+        // 切换「今日/明日」后列表不重新绑定，出现标题与内容对不上
+        return false;
     }
 }
