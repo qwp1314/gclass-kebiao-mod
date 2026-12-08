@@ -55,11 +55,11 @@ public class BigProvider extends AppWidgetProvider {
         if (headerId != 0) {
             v.setTextViewText(headerId, W.header(c));
         }
-        // 右上角切换：今天栏显示「明日」，明日栏显示「今日」
+        // 右上角按钮显示当前是哪一栏：今日栏写「今日」，明日栏写「明日」，点一下切到另一栏
         int toggleId = W.id(c, "widget_mode_toggle");
         if (toggleId != 0) {
             v.setViewVisibility(toggleId, 0);
-            v.setTextViewText(toggleId, tomorrow ? "今日" : "明日");
+            v.setTextViewText(toggleId, tomorrow ? "明日" : "今日");
             Intent tg = new Intent(c, ModeReceiver.class);
             tg.setAction(ACTION_TOGGLE);
             PendingIntent tp = PendingIntent.getBroadcast(c, 502,
