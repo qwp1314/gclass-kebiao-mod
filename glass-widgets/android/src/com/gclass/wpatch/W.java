@@ -118,6 +118,17 @@ final class W {
     }
 
     /** 正在上的优先，其次最近未开始的一节 */
+    /** 本地日期 yyyy-MM-dd，与 Dart 侧写的 widget_today_date 对齐 */
+    static String todayKey() {
+        Calendar cal = Calendar.getInstance();
+        int y = cal.get(Calendar.YEAR);
+        int m = cal.get(Calendar.MONTH) + 1;
+        int d = cal.get(Calendar.DAY_OF_MONTH);
+        String mm = m < 10 ? "0" + m : String.valueOf(m);
+        String dd = d < 10 ? "0" + d : String.valueOf(d);
+        return y + "-" + mm + "-" + dd;
+    }
+
     static Row pick(Context c, long now) {
         List<Row> rows = rows(c);
         Row upcoming = null;

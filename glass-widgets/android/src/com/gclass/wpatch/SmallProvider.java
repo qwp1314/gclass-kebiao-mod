@@ -43,34 +43,78 @@ public class SmallProvider extends AppWidgetProvider {
             v.setInt(root, "setBackgroundResource", bg);
         }
 
-        long now = System.currentTimeMillis();
-        Row r = W.pick(c, now);
         int badgeId = W.id(c, "tv_next_badge");
         int titleId = W.id(c, "tv_next_title");
         int countId = W.id(c, "tv_next_count");
         int roomId = W.id(c, "tv_next_room");
         int timeId = W.id(c, "tv_next_time");
 
-        if (r == null) {
-            if (badgeId != 0) v.setTextViewText(badgeId, "今天没有课了");
-            if (titleId != 0) v.setTextViewText(titleId, "好好休息");
-            if (roomId != 0) v.setTextViewText(roomId, "下节课同步后显示");
+        long now = System.currentTimeMillis();
+        String d1 = W.prefs(c).getString("widget_small_date1", "");
+        String d2 = W.prefs(c).getString("widget_small_date2", "");
+        String today = W.todayKey();
+        String prefix = "";
+        boolean isTomorrow = false;
+        if (d1.length() > 0 && d1.equals(today)) {
+            prefix = "next1";
+        } else if (d2.length() > 0 && d2.equals(today)) {
+            prefix = "next2";
+            isTomorrow = true;
+        }
+
+        if (prefix.length() == 0) {
+            // 超过一天没打开过 App，旧快照不能当成今天的课
+            if (badgeId != 0) v.setTextViewText(badgeId, "课表待刷新");
+            if (titleId != 0) v.setTextViewText(titleId, "打开 App 同步一下");
+            if (roomId != 0) v.setTextViewText(roomId, "同步后即显示今天的下一节");
             if (timeId != 0) v.setTextViewText(timeId, "");
             if (countId != 0) v.setViewVisibility(countId, 8);
-        } else {
-            boolean inClass = now >= r.start && now <= r.end;
-            String count = inClass
-                    ? "上课中 · 剩 " + W.span(((r.end - now) / 60000L) + 1)
-                    : "距上课 " + W.span((r.start - now) / 60000L);
-            if (badgeId != 0) v.setTextViewText(badgeId, inClass ? "正在上课" : "下一节课");
-            if (titleId != 0) v.setTextViewText(titleId, r.name);
-            if (roomId != 0) v.setTextViewText(roomId, r.room.length() == 0 ? "教室待定" : r.room);
-            if (timeId != 0) {
-                v.setTextViewText(timeId, r.period.length() == 0
-                        ? W.startText(r)
-                        : W.startText(r) + " · " + r.period);
+            attachClick(c, v, root);
+            return v;
+        }
+
+        String badge = W.prefs(c).getString(prefix + "_badge", "");
+        String title = W.prefs(c).getString(prefix + "_title", "");
+        String room = W.prefs(c).getString(prefix + "_room", "");
+        String time = W.prefs(c).getString(prefix + "_time", "");
+        String label = W.prefs(c).getString(prefix + "_label", "");
+
+        if (badgeId != 0) v.setTextViewText(badgeId, badge.length() == 0 ? "今天没课" : badge);
+        if (titleId != 0) v.setTextViewText(titleId, title.length() == 0 ? "好好休息" : title);
+        if (roomId != 0) v.setTextViewText(roomId, room);
+
+        int dash = time.indexOf('-');
+        String startText = dash > 0 ? time.substring(0, dash).trim() : time;
+        if (timeId != 0) {
+            String text;
+            if (isTomorrow) {
+                text = startText.length() == 0 ? "明天见" : ("明日 " + startText);
+            } else {
+                text = startText.length() == 0 ? "" : startText;
             }
-            if (countId != 0) {
+            if (label.length() > 0) {
+                text = text.length() == 0 ? label : (text + " · " + label);
+            }
+            v.setTextViewText(timeId, text);
+        }
+
+        String count = "";
+        if (!isTomorrow) {
+            long[] win = W.window(time);
+            if (win != null) {
+                if (now >= win[0] && now <= win[1]) {
+                    count = "上课中 · 剩 " + W.span(((win[1] - now) / 60000L) + 1);
+                } else if (now < win[0]) {
+                    count = "距上课 " + W.span((win[0] - now) / 60000L);
+                } else {
+                    count = "已下课";
+                }
+            }
+        }
+        if (countId != 0) {
+            if (count.length() == 0) {
+                v.setViewVisibility(countId, 8);
+            } else {
                 v.setTextViewText(countId, count);
                 int len = count.length();
                 v.setTextViewTextSize(countId, 2, len <= 11 ? 14.0f : (len <= 14 ? 12.5f : 11.5f));
@@ -78,15 +122,20 @@ public class SmallProvider extends AppWidgetProvider {
             }
         }
 
-        if (root != 0) {
-            Intent it = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-            if (it != null) {
-                it.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                PendingIntent pi = PendingIntent.getActivity(c, 501, it,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-                v.setOnClickPendingIntent(root, pi);
-            }
-        }
+        attachClick(c, v, root);
         return v;
+    }
+
+    private static void attachClick(Context c, RemoteViews v, int root) {
+        if (root == 0) {
+            return;
+        }
+        Intent it = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+        if (it != null) {
+            it.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(c, 501, it,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            v.setOnClickPendingIntent(root, pi);
+        }
     }
 }

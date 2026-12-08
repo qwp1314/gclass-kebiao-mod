@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
 import '../models/app_config.dart';
+import '../models/course.dart';
 import '../models/timetable_state.dart';
 
 class WidgetService {
@@ -42,6 +43,31 @@ class WidgetService {
           ? '明日预告 · 第${primary.weekNumber}周 $dowLabel'
           : '第${primary.weekNumber}周 · $dowLabel ${primary.date.month}/${primary.date.day}';
 
+      // 小卡（下一节课）只讲今天：今天课上完显示已下课；同时预写一份明天，
+      // 这样第二天没打开 App 也不至于显示成昨天的课
+      final todayDay = DateTime(now.year, now.month, now.day);
+      final tomorrowDay = todayDay.add(const Duration(days: 1));
+      final todayCourses = data.coursesForDate(todayDay);
+      final tomorrowCourses = data.coursesForDate(tomorrowDay);
+      final small = <String, String>{
+        'widget_small_date1': _dateKey(todayDay),
+        'widget_small_date2': _dateKey(tomorrowDay),
+        ..._smallSet(
+          'next1',
+          todayCourses,
+          config,
+          nowMin: nowMin,
+          remainingOnly: true,
+        ),
+        ..._smallSet(
+          'next2',
+          tomorrowCourses,
+          config,
+          nowMin: 0,
+          tomorrow: true,
+        ),
+      };
+
       if (!data.hasAnyCourses) {
         await _saveAll({
           'widget_mode': 'empty',
@@ -52,6 +78,7 @@ class WidgetService {
           'widget_next_time': '之后离线秒开',
           'widget_list_json': '[]',
           'widget_updated_at': now.toIso8601String(),
+          ...small,
         });
         return;
       }
@@ -66,6 +93,7 @@ class WidgetService {
           'widget_next_time': '点击查看整周课表',
           'widget_list_json': '[]',
           'widget_updated_at': now.toIso8601String(),
+          ...small,
         });
         return;
       }
@@ -124,10 +152,68 @@ class WidgetService {
             '${config.timeRangeLabel(nextCourse.startPeriod, nextCourse.endPeriod)} · $nextPeriodLabel',
         'widget_list_json': jsonEncode(listItems),
         'widget_updated_at': now.toIso8601String(),
+        ...small,
       });
     } catch (_) {
       // Never block main UI if widget sync fails
     }
+  }
+
+
+  static String _dateKey(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// 生成一组小卡文案：prefix_badge / _title / _room / _time / _label
+  static Map<String, String> _smallSet(
+    String prefix,
+    List<CourseItem> courses,
+    AppRemoteConfig config, {
+    required int nowMin,
+    bool remainingOnly = false,
+    bool tomorrow = false,
+  }) {
+    final list = remainingOnly
+        ? courses.where((CourseItem c) {
+            final endMin = config.periodOf(c.endPeriod)?.endMinutes ?? 1320;
+            return nowMin < endMin;
+          }).toList()
+        : courses;
+
+    if (list.isNotEmpty) {
+      final c = list.first;
+      final s1 = config.periodOf(c.startPeriod);
+      final e1 = config.periodOf(c.endPeriod);
+      final inClass = remainingOnly &&
+          s1 != null &&
+          e1 != null &&
+          nowMin >= s1.startMinutes &&
+          nowMin < e1.endMinutes;
+      return {
+        '${prefix}_badge': tomorrow ? '明日首节' : (inClass ? '正在上课' : '下一节课'),
+        '${prefix}_title': c.name,
+        '${prefix}_room': c.location.isEmpty ? '教室待定' : c.location,
+        '${prefix}_time': '${s1?.start ?? ''}-${e1?.end ?? ''}',
+        '${prefix}_label': c.startPeriod == c.endPeriod
+            ? '第${c.startPeriod}节'
+            : '${c.startPeriod}-${c.endPeriod}节',
+      };
+    }
+    if (remainingOnly && courses.isNotEmpty) {
+      return {
+        '${prefix}_badge': '今日已下课',
+        '${prefix}_title': '今天的课都上完了',
+        '${prefix}_room': '好好休息一下',
+        '${prefix}_time': '',
+        '${prefix}_label': '',
+      };
+    }
+    return {
+      '${prefix}_badge': tomorrow ? '明天没课' : '今天没课',
+      '${prefix}_title': '好好休息',
+      '${prefix}_room': tomorrow ? '明后天暂无排课' : '点击查看整周课表',
+      '${prefix}_time': '',
+      '${prefix}_label': '',
+    };
   }
 
   Future<void> _saveAll(Map<String, String> values) async {
