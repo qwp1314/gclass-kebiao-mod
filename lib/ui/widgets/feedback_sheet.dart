@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../services/feedback_service.dart';
 import 'rubber_segment.dart';
 
@@ -38,7 +39,6 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
   int _tab = 0; // 0 = submit, 1 = my history & replies
   String _category = 'Bug 反馈';
   bool _submitting = false;
-  bool _loadingHistory = false;
   String? _error;
   List<MyFeedbackRecord> _history = const [];
 
@@ -63,7 +63,6 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
     if (mounted) {
       setState(() {
         _history = cached;
-        _loadingHistory = cached.isNotEmpty;
       });
     }
     if (cached.isEmpty) return;
@@ -75,7 +74,6 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
     if (mounted) {
       setState(() {
         _history = latest;
-        _loadingHistory = false;
       });
     }
   }
@@ -123,6 +121,30 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
     }
   }
 
+  Future<void> _copyRecord(MyFeedbackRecord rec) async {
+    final text = '[${rec.category}] ${rec.message}';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('已复制到剪贴板')),
+    );
+  }
+
+  Future<void> _copyAll() async {
+    if (_history.isEmpty) return;
+    final buffer = StringBuffer();
+    for (final rec in _history) {
+      buffer.writeln('[${rec.category}] ${_formatLocalTime(rec.createdAt)}');
+      buffer.writeln(rec.message);
+      buffer.writeln();
+    }
+    await Clipboard.setData(ClipboardData(text: buffer.toString().trim()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已复制 ${_history.length} 条反馈')),
+    );
+  }
+
   String _formatLocalTime(String iso) {
     final parsed = DateTime.tryParse(iso)?.toLocal();
     if (parsed == null) return '';
@@ -155,7 +177,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
             ),
             const SizedBox(height: 4),
             Text(
-              '反馈仅按随机单号保存在本机，作者回复后可直接在此查看；绝不上传学号、密码或课表。',
+              '反馈只保存在本机，不联网上传、不跳转浏览器；需要汇总时点记录右侧的复制按钮取走文字即可。',
               style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 14),
@@ -225,7 +247,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
             controller: _contactController,
             maxLength: 80,
             decoration: InputDecoration(
-              hintText: '联系方式（选填；不填也能在「我的记录」里收到作者回复）',
+              hintText: '联系方式（选填，会和反馈一起存在本机）',
               counterText: '',
               filled: true,
               fillColor:
@@ -290,7 +312,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                '提交反馈后，作者回复会直接同步到这里',
+                '提交后只存在本机，随时可复制取走',
                 style: TextStyle(
                   fontSize: 12,
                   color: scheme.onSurfaceVariant.withValues(alpha: 0.78),
@@ -313,17 +335,9 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
             ),
             const Spacer(),
             TextButton.icon(
-              onPressed: _loadingHistory
-                  ? null
-                  : () => _loadAndRefreshHistory(markSeenIfOnHistory: true),
-              icon: _loadingHistory
-                  ? const SizedBox(
-                      width: 13,
-                      height: 13,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh_rounded, size: 16),
-              label: Text(_loadingHistory ? '检查中...' : '刷新回复'),
+              onPressed: _copyAll,
+              icon: const Icon(Icons.copy_all_rounded, size: 16),
+              label: const Text('复制全部'),
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
               ),
@@ -380,7 +394,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                         ),
                         const Spacer(),
                         Text(
-                          rec.hasReply ? '已回复' : '等待作者查看',
+                          rec.hasReply ? '已回复' : '已存本机',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -388,6 +402,17 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                                 ? const Color(0xFF22C55E)
                                 : scheme.onSurfaceVariant,
                           ),
+                        ),
+                        IconButton(
+                          onPressed: () => _copyRecord(rec),
+                          icon: const Icon(Icons.copy_rounded, size: 16),
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 28,
+                            minHeight: 24,
+                          ),
+                          tooltip: '复制这条反馈',
                         ),
                       ],
                     ),

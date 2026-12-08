@@ -1,7 +1,6 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+
 import 'package:shared_preferences/shared_preferences.dart';
-import 'native_bridge.dart';
 
 class FeedbackSubmitResult {
   final bool ok;
@@ -83,10 +82,9 @@ class MyFeedbackRecord {
       };
 }
 
+/// 反馈只存在本机，不联网、不跳浏览器。
+/// 需要汇总时，在「我的记录」里点复制，把文字贴到任意地方即可。
 class FeedbackService {
-  static const String _endpoint = 'https://arousx.fun/kebiao/api/feedback';
-  static const String _repliesEndpoint =
-      'https://arousx.fun/kebiao/api/feedback/replies';
   static const String _storageKey = 'gclass_my_feedback_v1';
   static const int _maxLocalRecords = 20;
 
@@ -121,72 +119,12 @@ class FeedbackService {
     return list.where((r) => r.hasUnreadReply).length;
   }
 
-  static Future<List<MyFeedbackRecord>> refreshReplies() async {
-    final local = await loadHistory();
-    if (local.isEmpty) return local;
+  /// 兼容旧入口：本地已无远端回复可拉，直接返回当前记录
+  static Future<List<MyFeedbackRecord>> refreshReplies() => loadHistory();
 
-    final ids = local.map((e) => e.id).take(_maxLocalRecords).join(',');
-    try {
-      final uri = Uri.parse(_repliesEndpoint).replace(
-        queryParameters: {'ids': ids},
-      );
-      final resp = await http.get(uri).timeout(const Duration(seconds: 8));
-      if (resp.statusCode != 200) return local;
+  static Future<List<MyFeedbackRecord>> markAllRepliesSeen() => loadHistory();
 
-      final body =
-          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
-      if (body['ok'] != true) return local;
-      final repliesMap =
-          (body['replies'] as Map<String, dynamic>?) ?? const {};
-
-      var changed = false;
-      final merged = local.map((rec) {
-        final rawEntry = repliesMap[rec.id];
-        if (rawEntry is Map<String, dynamic>) {
-          final replyText = (rawEntry['reply'] as String?)?.trim() ?? '';
-          final repliedAt = (rawEntry['repliedAt'] as String?)?.trim() ?? '';
-          if (replyText.isNotEmpty &&
-              (rec.reply != replyText || rec.repliedAt != repliedAt)) {
-            changed = true;
-            return rec.copyWith(reply: replyText, repliedAt: repliedAt);
-          }
-        } else if (rec.hasReply) {
-          // Reply was cleared on server
-          changed = true;
-          return rec.copyWith(clearReply: true);
-        }
-        return rec;
-      }).toList();
-
-      if (changed) {
-        await _saveHistory(merged);
-      }
-      return merged;
-    } catch (_) {
-      return local;
-    }
-  }
-
-  static Future<List<MyFeedbackRecord>> markAllRepliesSeen() async {
-    final local = await loadHistory();
-    if (local.isEmpty) return local;
-
-    var changed = false;
-    final updated = local.map((rec) {
-      if (!rec.hasUnreadReply) return rec;
-      changed = true;
-      final stamp = (rec.repliedAt != null && rec.repliedAt!.isNotEmpty)
-          ? rec.repliedAt!
-          : rec.reply!;
-      return rec.copyWith(seenReplyAt: stamp);
-    }).toList();
-
-    if (changed) {
-      await _saveHistory(updated);
-    }
-    return updated;
-  }
-
+  /// 保存一条本机反馈
   static Future<FeedbackSubmitResult> submit({
     required String category,
     required String message,
@@ -201,59 +139,25 @@ class FeedbackService {
       );
     }
 
-    final info = await NativeBridge.getAppInfo();
-    final payload = {
-      'category': category,
-      'message': trimmed,
-      'contact': contact.trim(),
-      'appVersion': '${info.versionName} (${info.versionCode})',
-      'configVersion': configVersion,
-      'device': info.sdkInt > 0
-          ? '${info.deviceModel} (Android SDK ${info.sdkInt})'
-          : info.deviceModel,
-    };
+    final id = 'local-${DateTime.now().millisecondsSinceEpoch}';
+    final existing = await loadHistory();
+    final next = [
+      MyFeedbackRecord(
+        id: id,
+        category: category,
+        message: contact.trim().isEmpty
+            ? trimmed
+            : '$trimmed\n联系方式：${contact.trim()}',
+        createdAt: DateTime.now().toIso8601String(),
+      ),
+      ...existing.where((r) => r.id != id),
+    ];
+    await _saveHistory(next);
 
-    try {
-      final resp = await http
-          .post(
-            Uri.parse(_endpoint),
-            headers: const {'Content-Type': 'application/json; charset=utf-8'},
-            body: jsonEncode(payload),
-          )
-          .timeout(const Duration(seconds: 10));
-
-      final body =
-          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
-      if (resp.statusCode == 200 && body['ok'] == true) {
-        final id = (body['id'] as String?)?.trim() ?? '';
-        if (id.isNotEmpty) {
-          final existing = await loadHistory();
-          final next = [
-            MyFeedbackRecord(
-              id: id,
-              category: category,
-              message: trimmed,
-              createdAt: DateTime.now().toIso8601String(),
-            ),
-            ...existing.where((r) => r.id != id),
-          ];
-          await _saveHistory(next);
-        }
-        return FeedbackSubmitResult(
-          ok: true,
-          id: id.isEmpty ? null : id,
-          message: '已收到你的反馈！作者回复后可在「我的记录」查看',
-        );
-      }
-      return FeedbackSubmitResult(
-        ok: false,
-        message: (body['error'] as String?) ?? '提交失败（HTTP ${resp.statusCode}）',
-      );
-    } catch (_) {
-      return const FeedbackSubmitResult(
-        ok: false,
-        message: '网络异常，请检查网络后再试',
-      );
-    }
+    return FeedbackSubmitResult(
+      ok: true,
+      message: '已保存在本机（共 ${next.length} 条），可点记录右侧的复制按钮取走文字',
+      id: id,
+    );
   }
 }
