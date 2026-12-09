@@ -2,7 +2,7 @@
 <LinearLayout android:orientation="vertical" android:id="@+id/widget_list_root" android:background="@drawable/widget_bg_card" android:paddingLeft="14.0dip" android:paddingTop="12.0dip" android:paddingRight="14.0dip" android:paddingBottom="8.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent"
   xmlns:android="http://schemas.android.com/apk/res/android">
     <FrameLayout android:id="@+id/widget_pages" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
-        <ViewFlipper android:id="@+id/widget_flipper" android:inAnimation="@anim/w_slide_in_right" android:outAnimation="@anim/w_slide_out_left" android:animateFirstView="false" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ViewFlipper android:id="@+id/widget_flipper" android:animateFirstView="false" android:layout_width="fill_parent" android:layout_height="fill_parent">
         <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
             <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
                 <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/tv_list_header" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="今日课表" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" />
@@ -26,7 +26,7 @@
             <ListView android:id="@+id/widget_list_t" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" android:layout_weight="1.0" />
         </LinearLayout>
         </ViewFlipper>
-        <ViewFlipper android:id="@+id/widget_flipper_rev" android:inAnimation="@anim/w_slide_in_left" android:outAnimation="@anim/w_slide_out_right" android:animateFirstView="false" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ViewFlipper android:id="@+id/widget_flipper_rev" android:animateFirstView="false" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent">
         <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
             <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
                 <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/tv_list_header_tr" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="明日课表" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" />
