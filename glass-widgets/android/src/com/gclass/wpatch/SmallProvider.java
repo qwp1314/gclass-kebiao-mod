@@ -7,6 +7,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.widget.RemoteViews;
 
+import java.util.List;
+
 /** 2×2「下一节课」小卡：每分钟和大卡同一拍重算 */
 public class SmallProvider extends AppWidgetProvider {
 
@@ -74,21 +76,75 @@ public class SmallProvider extends AppWidgetProvider {
             return v;
         }
 
-        String badge = W.prefs(c).getString(prefix + "_badge", "");
-        String title = W.prefs(c).getString(prefix + "_title", "");
-        String room = W.prefs(c).getString(prefix + "_room", "");
-        String time = W.prefs(c).getString(prefix + "_time", "");
-        String label = W.prefs(c).getString(prefix + "_label", "");
+        String badge;
+        String title;
+        String room;
+        String time;
+        String label;
+        String count = "";
+        boolean tomorrowStyle = false;
 
-        if (badgeId != 0) v.setTextViewText(badgeId, badge.length() == 0 ? "今天没课" : badge);
-        if (titleId != 0) v.setTextViewText(titleId, title.length() == 0 ? "好好休息" : title);
-        if (roomId != 0) v.setTextViewText(roomId, room);
+        List<Row> rows = W.rows(c, false);
+        Row current = null;
+        Row upcoming = null;
+        for (Row r : rows) {
+            if (now >= r.start && now <= r.end) {
+                current = r;
+                break;
+            }
+            if (now < r.start && upcoming == null) {
+                upcoming = r;
+            }
+        }
+        Row show = current != null ? current : upcoming;
+        if (show != null) {
+            // 每分钟按真实时间重算：现在在上哪一节、下一节是哪一节。
+            // 不能沿用 App 上次打开时写入的快照，否则上了一半还显示上一节。
+            badge = current != null ? "正在上课" : "下一节课";
+            title = show.name;
+            room = show.room;
+            time = show.time;
+            label = show.period;
+            if (current != null) {
+                count = "剩 " + W.span(((show.end - now) / 60000L) + 1);
+            } else {
+                count = "距上课 " + W.span((show.start - now) / 60000L);
+            }
+        } else {
+            // 今天的课都上完了，退回 App 写入的快照（通常是明日第一节）
+            badge = W.prefs(c).getString(prefix + "_badge", "");
+            title = W.prefs(c).getString(prefix + "_title", "");
+            room = W.prefs(c).getString(prefix + "_room", "");
+            time = W.prefs(c).getString(prefix + "_time", "");
+            label = W.prefs(c).getString(prefix + "_label", "");
+            tomorrowStyle = isTomorrow;
+            long[] win = W.window(time);
+            if (!isTomorrow && win != null) {
+                if (now >= win[0] && now <= win[1]) {
+                    count = "上课中 · 剩 " + W.span(((win[1] - now) / 60000L) + 1);
+                } else if (now < win[0]) {
+                    count = "距上课 " + W.span((win[0] - now) / 60000L);
+                } else {
+                    count = "已下课";
+                }
+            }
+        }
+
+        if (badgeId != 0) {
+            v.setTextViewText(badgeId, badge.length() == 0 ? "今天没课" : badge);
+        }
+        if (titleId != 0) {
+            v.setTextViewText(titleId, title.length() == 0 ? "好好休息" : title);
+        }
+        if (roomId != 0) {
+            v.setTextViewText(roomId, room);
+        }
 
         int dash = time.indexOf('-');
         String startText = dash > 0 ? time.substring(0, dash).trim() : time;
         if (timeId != 0) {
             String text;
-            if (isTomorrow) {
+            if (tomorrowStyle) {
                 text = startText.length() == 0 ? "明天见" : ("明日 " + startText);
             } else {
                 text = startText.length() == 0 ? "" : startText;
@@ -99,19 +155,6 @@ public class SmallProvider extends AppWidgetProvider {
             v.setTextViewText(timeId, text);
         }
 
-        String count = "";
-        if (!isTomorrow) {
-            long[] win = W.window(time);
-            if (win != null) {
-                if (now >= win[0] && now <= win[1]) {
-                    count = "上课中 · 剩 " + W.span(((win[1] - now) / 60000L) + 1);
-                } else if (now < win[0]) {
-                    count = "距上课 " + W.span((win[0] - now) / 60000L);
-                } else {
-                    count = "已下课";
-                }
-            }
-        }
         if (countId != 0) {
             if (count.length() == 0) {
                 v.setViewVisibility(countId, 8);
@@ -140,3 +183,4 @@ public class SmallProvider extends AppWidgetProvider {
         }
     }
 }
+
