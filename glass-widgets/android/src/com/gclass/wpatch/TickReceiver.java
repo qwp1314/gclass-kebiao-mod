@@ -13,6 +13,10 @@ public class TickReceiver extends BroadcastReceiver {
             Tick.schedule(c);
             return;
         }
+        if (Tick.ACTION_PLAY.equals(action)) {
+            Tick.playRefresh(c);
+            return;
+        }
         Tick.refreshAll(c);
     }
 }

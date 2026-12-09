@@ -12,7 +12,9 @@ import android.os.Build;
 final class Tick {
 
     static final String ACTION = "com.arousx.gdbtu_kebiao.WIDGET_TICK";
+    static final String ACTION_PLAY = "com.arousx.gdbtu_kebiao.WIDGET_PLAY";
     private static final int RC = 300;
+    private static final int RC_PLAY = 301;
     private static final long MINUTE = 60000L;
 
     private Tick() {
@@ -57,6 +59,41 @@ final class Tick {
         }
     }
 
+    /** 预置帧之后约 120ms 再播动画，保证滑出页已经真正画在屏上 */
+    static void play(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) {
+            return;
+        }
+        long at = System.currentTimeMillis() + 120L;
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                am.set(AlarmManager.RTC_WAKEUP, at, playPending(c));
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, playPending(c));
+            }
+        } catch (Throwable t) {
+            try {
+                am.set(AlarmManager.RTC_WAKEUP, at, playPending(c));
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    /** 只重排大卡、且不 notify 列表，避免动画播放中被宿主重建视图打断 */
+    static void playRefresh(Context c) {
+        AppWidgetManager mgr = AppWidgetManager.getInstance(c);
+        int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
+        if (big != null) {
+            for (int id : big) {
+                android.widget.RemoteViews v = BigProvider.build(c, id, true);
+                if (v != null) {
+                    mgr.updateAppWidget(id, v);
+                }
+            }
+        }
+    }
+
     static void refreshAll(Context c) {
         W.rollover(c);
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
@@ -95,6 +132,13 @@ final class Tick {
             }
         }
         schedule(c);
+    }
+
+    private static PendingIntent playPending(Context c) {
+        Intent intent = new Intent(c, TickReceiver.class);
+        intent.setAction(ACTION_PLAY);
+        return PendingIntent.getBroadcast(c, RC_PLAY, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static PendingIntent pending(Context c) {

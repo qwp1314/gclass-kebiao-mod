@@ -51,6 +51,17 @@ public class BigProvider extends AppWidgetProvider {
     }
 
     static RemoteViews build(Context c, int widgetId) {
+        return build(c, widgetId, false);
+    }
+
+    static RemoteViews build(Context c, int widgetId, boolean playPass) {
+        int seq = W.prefs(c).getInt("widget_view_seq", 0);
+        int rendered = W.prefs(c).getInt("widget_view_rendered", -1);
+        boolean animate = seq != rendered;
+
+        // 点按和重建都用同一份布局（含两个翻页器）：
+        // 宿主在布局 id 变化时会重建视图，正在播的动画会被当场换掉，
+        // 所以「动画版 / 静态版两套布局」的写法会让卷轴效果整个消失。
         int layout = W.layoutId(c, "widget_today_list");
         if (layout == 0) {
             return null;
@@ -64,62 +75,58 @@ public class BigProvider extends AppWidgetProvider {
 
         boolean tomorrow = W.tomorrowView(c);
 
-        // 四个页面都先填好内容，翻到哪一页都有数据
-        fillPage(v, c, widgetId, false, "", "today", "f");
-        fillPage(v, c, widgetId, true, "_t", "tomorrow", "f");
-        fillPage(v, c, widgetId, true, "_tr", "tomorrow", "r");
-        fillPage(v, c, widgetId, false, "_r", "today", "r");
-
-        int fwd = W.id(c, "widget_flipper");
-        int rev = W.id(c, "widget_flipper_rev");
-        // 只有用户点了切换才播滑动动画；每分钟刷新、App 同步、从别的 App 返回桌面
-        // 都直接换页，避免每次重建时又滑一次显得闪一下
-        int seq = W.prefs(c).getInt("widget_view_seq", 0);
-        int rendered = W.prefs(c).getInt("widget_view_rendered", -1);
-        boolean animate = seq != rendered;
         if (animate) {
             W.prefs(c).edit().putInt("widget_view_rendered", seq).commit();
+            fillPage(v, c, widgetId, false, "", "today", "f");
+            fillPage(v, c, widgetId, true, "_t", "tomorrow", "f");
+            fillPage(v, c, widgetId, true, "_tr", "tomorrow", "r");
+            fillPage(v, c, widgetId, false, "_r", "today", "r");
+            int fwd = W.id(c, "widget_flipper");
+            int rev = W.id(c, "widget_flipper_rev");
+            // 先把另一个翻页器藏起来并复位，再让目标翻页器显示并 0->1 滑动。
+            // 顺序很关键：两个翻页器叠在同一个 FrameLayout 里，
+            // 先藏后滑可以保证滑出的一页不会被另一个可见的翻页器压住。
             if (tomorrow) {
-                if (fwd != 0) {
-                    v.setViewVisibility(fwd, 0);
-                    v.setInt(fwd, "setDisplayedChild", 1);
-                }
                 if (rev != 0) {
                     v.setViewVisibility(rev, 8);
                     v.setInt(rev, "setDisplayedChild", 0);
                 }
-            } else {
-                if (rev != 0) {
-                    v.setViewVisibility(rev, 0);
-                    v.setInt(rev, "setDisplayedChild", 1);
+                if (fwd != 0) {
+                    v.setViewVisibility(fwd, 0);
+                    v.setInt(fwd, "setDisplayedChild", 1);
                 }
+            } else {
                 if (fwd != 0) {
                     v.setViewVisibility(fwd, 8);
                     v.setInt(fwd, "setDisplayedChild", 0);
                 }
-            }
-        } else {
-            // 无动画换页：先收起两个翻页器再定位目标页，最后只显示目标那个。
-            // 桌面重建视图（返回桌面、重启桌面）时也不会把滑动再播一遍，避免闪一下
-            if (fwd != 0) {
-                v.setViewVisibility(fwd, 8);
-            }
-            if (rev != 0) {
-                v.setViewVisibility(rev, 8);
-            }
-            if (fwd != 0) {
-                v.setInt(fwd, "setDisplayedChild", tomorrow ? 1 : 0);
-            }
-            if (rev != 0) {
-                v.setInt(rev, "setDisplayedChild", tomorrow ? 0 : 1);
-            }
-            if (tomorrow) {
-                if (fwd != 0) {
-                    v.setViewVisibility(fwd, 0);
-                }
-            } else {
                 if (rev != 0) {
                     v.setViewVisibility(rev, 0);
+                    v.setInt(rev, "setDisplayedChild", 1);
+                }
+            }
+        } else {
+            // 重建（分钟刷新 / 同步 / 返回桌面）：四个页面都填好，只切显隐，
+            // 绝不调用 setDisplayedChild，所以永远不会重播滑动
+            fillPage(v, c, widgetId, false, "", "today", "f");
+            fillPage(v, c, widgetId, true, "_t", "tomorrow", "f");
+            fillPage(v, c, widgetId, true, "_tr", "tomorrow", "r");
+            fillPage(v, c, widgetId, false, "_r", "today", "r");
+            int fwd2 = W.id(c, "widget_flipper");
+            int rev2 = W.id(c, "widget_flipper_rev");
+            if (tomorrow) {
+                if (rev2 != 0) {
+                    v.setViewVisibility(rev2, 0);
+                }
+                if (fwd2 != 0) {
+                    v.setViewVisibility(fwd2, 8);
+                }
+            } else {
+                if (fwd2 != 0) {
+                    v.setViewVisibility(fwd2, 0);
+                }
+                if (rev2 != 0) {
+                    v.setViewVisibility(rev2, 8);
                 }
             }
         }

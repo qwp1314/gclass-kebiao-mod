@@ -401,7 +401,7 @@ class _HomeShellState extends State<HomeShell> {
                   NavigationDestination(
                     icon: Icon(Icons.today_outlined),
                     selectedIcon: Icon(Icons.today_rounded),
-                    label: '今日',
+                    label: '单日',
                   ),
                   NavigationDestination(
                     icon: Icon(Icons.calendar_view_week_outlined),
@@ -418,14 +418,16 @@ class _HomeShellState extends State<HomeShell> {
   }
 }
 
-/// 仅负责"整页位移"的切页容器：页面内容、布局、样式与 IndexedStack 完全一致，
-/// 切换时旧页向左（或向右）移出、新页从另一侧移入，320ms 缓出。
-/// 非切页状态下只渲染当前页，不产生任何额外绘制，保证 UI 与原来一模一样。
+/// 两页并排等宽，整条卷轴一起平移；不压暗、不缩放、不叠页，
+/// 所以不会出现两层文字叠着、页面被挤窄或中间露缝的问题。
 class _SlidingTabs extends StatefulWidget {
   final int index;
   final List<Widget> children;
 
-  const _SlidingTabs({required this.index, required this.children});
+  const _SlidingTabs({
+    required this.index,
+    required this.children,
+  });
 
   @override
   State<_SlidingTabs> createState() => _SlidingTabsState();
@@ -433,29 +435,27 @@ class _SlidingTabs extends StatefulWidget {
 
 class _SlidingTabsState extends State<_SlidingTabs>
     with SingleTickerProviderStateMixin {
+  static const _curve = Cubic(0.16, 1.0, 0.3, 1.0); // easeOutExpo 手感
+
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 320),
+    duration: const Duration(milliseconds: 420),
   );
 
   int _from = 0;
-  int _to = 0;
-  double _dir = 1;
 
   @override
   void initState() {
     super.initState();
-    _from = _to = widget.index;
+    _from = widget.index;
     _controller.value = 1;
   }
 
   @override
   void didUpdateWidget(covariant _SlidingTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.index != _to) {
-      _from = _to;
-      _to = widget.index;
-      _dir = _to > _from ? 1 : -1; // 往右的 Tab 从左滑入，返回时从右滑入
+    if (widget.index != oldWidget.index) {
+      _from = oldWidget.index;
       _controller.forward(from: 0);
     }
   }
@@ -471,42 +471,33 @@ class _SlidingTabsState extends State<_SlidingTabs>
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+        final n = widget.children.length;
         return ClipRect(
           child: AnimatedBuilder(
             animation: _controller,
             builder: (context, _) {
-              final animating = _controller.isAnimating;
-              final t = Curves.easeOutCubic
-                  .transform(_controller.value.clamp(0.0, 1.0));
-              final children = <Widget>[];
-              for (var i = 0; i < widget.children.length; i++) {
-                var dx = 0.0;
-                var visible = i == _to;
-                var interactive = i == _to;
-                if (animating) {
-                  if (i == _from) {
-                    dx = -_dir * t * width;
-                    visible = true;
-                    interactive = false;
-                  } else if (i == _to) {
-                    dx = _dir * (1 - t) * width;
-                    visible = true;
-                  }
-                }
-                if (!visible) continue;
-                children.add(
-                  Positioned.fill(
-                    child: Transform.translate(
-                      offset: Offset(dx, 0),
-                      child: IgnorePointer(
-                        ignoring: !interactive,
+              final t = _curve.transform(_controller.value.clamp(0.0, 1.0));
+              // 起点页 -> 目标页，按缓动平移整条卷轴
+              final pos = _from + (widget.index - _from) * t;
+              // 两页各自按 (i - pos) * width 定位，而不是把一条 2×width 的 Row
+              // 整体平移：Row 的尺寸只有一屏宽，第二页的坐标会落在 Row 之外，
+              // 绘制看得见但命中测试整片失效（切页后按钮点不动）。
+              return Stack(
+                children: [
+                  for (var i = 0; i < n; i++)
+                    Positioned(
+                      left: (i - pos) * width,
+                      top: 0,
+                      width: width,
+                      height: height,
+                      child: TickerMode(
+                        enabled: i == widget.index,
                         child: widget.children[i],
                       ),
                     ),
-                  ),
-                );
-              }
-              return Stack(children: children);
+                ],
+              );
             },
           ),
         );

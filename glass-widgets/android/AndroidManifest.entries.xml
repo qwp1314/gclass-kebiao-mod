@@ -22,6 +22,7 @@
 <receiver android:exported="false" android:name="com.gclass.wpatch.TickReceiver">
     <intent-filter>
         <action android:name="com.arousx.gdbtu_kebiao.WIDGET_TICK"/>
+        <action android:name="com.arousx.gdbtu_kebiao.WIDGET_PLAY"/>
         <action android:name="android.intent.action.BOOT_COMPLETED"/>
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
     </intent-filter>

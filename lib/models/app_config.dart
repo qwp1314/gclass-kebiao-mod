@@ -224,12 +224,14 @@ class AppRemoteConfig {
   }
 
   List<BellPeriod> defaultScheduleForCampus(String campusId) {
+    // 大旺校区固定用内置这套 10 节作息，不再被远端 config.json 覆盖
+    // （远端大旺是 11 节，多出第 11 节 21:10-21:55）
+    if (campusId == campusDawang) {
+      return defaultDawangBellSchedule;
+    }
     final preset = campusSchedules[campusId];
     if (preset != null && preset.bellSchedule.isNotEmpty) {
       return preset.bellSchedule;
-    }
-    if (campusId == campusDawang) {
-      return defaultDawangBellSchedule;
     }
     return bellSchedule.isNotEmpty ? bellSchedule : defaultXinghuBellSchedule;
   }

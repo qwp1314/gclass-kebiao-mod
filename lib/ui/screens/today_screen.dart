@@ -484,24 +484,29 @@ class _TodayScreenState extends State<TodayScreen> {
                 ],
               ],
             ),
-            if (progress != null) ...[
-              const SizedBox(height: 14),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: progress),
-                  duration: const Duration(milliseconds: 350),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, val, __) => LinearProgressIndicator(
-                    value: val,
-                    minHeight: 5,
-                    backgroundColor: Colors.white24,
-                    valueColor:
-                        const AlwaysStoppedAnimation<Color>(Colors.white),
-                  ),
-                ),
-              ),
-            ],
+            // 进度条区域始终占位：正在上课时显示进度，其它时候留空白，
+            // 这样「今日 / 明日」大卡的卡片高度完全一致，切换时下方内容不会跳动
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 5,
+              child: progress == null
+                  ? const SizedBox.shrink()
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(begin: 0, end: progress),
+                        duration: const Duration(milliseconds: 350),
+                        curve: Curves.easeOutCubic,
+                        builder: (_, val, __) => LinearProgressIndicator(
+                          value: val,
+                          minHeight: 5,
+                          backgroundColor: Colors.white24,
+                          valueColor:
+                              const AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      ),
+                    ),
+            ),
           ],
         ),
       ),
