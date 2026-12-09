@@ -80,25 +80,6 @@ class UpdateService {
     return (version, code);
   }
 
-  /// 把 Release 正文（Markdown）压成一行一条的更新说明
-  static List<String> _parseNotes(String? body) {
-    if (body == null || body.trim().isEmpty) return const [];
-    final lines = <String>[];
-    for (final raw in body.split('\n')) {
-      var line = raw.trim();
-      if (line.isEmpty || line.startsWith('#') || line.startsWith('---')) {
-        continue;
-      }
-      line = line.replaceFirst(RegExp(r'^[-*+]\s+'), '');
-      line = line.replaceFirst(RegExp(r'^\d+\.\s+'), '');
-      line = line.replaceAll('**', '').replaceAll('`', '');
-      if (line.isEmpty) continue;
-      lines.add(line);
-      if (lines.length >= 12) break;
-    }
-    return lines;
-  }
-
   static int _compareSemver(String a, String b) {
     final pa = a.split('.').map((e) => int.tryParse(e) ?? 0).toList();
     final pb = b.split('.').map((e) => int.tryParse(e) ?? 0).toList();
@@ -186,7 +167,8 @@ class UpdateService {
         downloadFilename: downloadFilename.isEmpty
             ? 'GClass-v$version.apk'
             : downloadFilename,
-        notes: _parseNotes((map['body'] as String?)),
+        // 更新内容固定这一句，不再按 Release 正文解析
+        notes: const ['修复了已知问题'],
         apkSizeBytes: sizeBytes,
       );
 
