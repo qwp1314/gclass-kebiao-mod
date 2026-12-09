@@ -70,7 +70,7 @@ class WidgetService {
       if (!data.hasAnyCourses) {
         final emptyPayload = <String, String>{
           'widget_mode': 'empty',
-          'widget_header': 'GClass 课刻',
+          'widget_header': 'GClass',
           'widget_header_tomorrow': tomorrowHeader,
           'widget_list_json': '[]',
           'widget_list_json_tomorrow': '[]',

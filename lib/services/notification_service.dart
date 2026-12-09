@@ -49,7 +49,7 @@ class NotificationService {
         vibrationPattern: _vibrationPattern,
         visibility: NotificationVisibility.public,
         category: AndroidNotificationCategory.reminder,
-        ticker: 'GClass 课刻提醒',
+        ticker: 'GClass提醒',
       ),
       iOS: const DarwinNotificationDetails(
         presentAlert: true,
@@ -127,7 +127,7 @@ class NotificationService {
           DateTime.now().add(const Duration(seconds: 5)).millisecondsSinceEpoch;
       final mode = await NativeBridge.scheduleNativeAlarm(
         id: 9999,
-        title: 'GClass 课刻 · 提醒测试成功',
+        title: 'GClass · 提醒测试成功',
         body: '原生系统闹钟已唤醒，切回桌面也能准点提醒',
         triggerAtMillis: triggerAt,
         persist: false,
@@ -148,7 +148,7 @@ class NotificationService {
       }
       final shown = await NativeBridge.showNativeNotificationNow(
         id: 9999,
-        title: 'GClass 课刻 · 提醒测试成功',
+        title: 'GClass · 提醒测试成功',
         body: '通知通道正常；建议开启系统日历提醒以获得免杀后台横幅与铃声',
       );
       return TestReminderResult(
@@ -170,7 +170,7 @@ class NotificationService {
       final fireAt = tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5));
       await _plugin.zonedSchedule(
         9999,
-        'GClass 课刻 · 提醒测试成功',
+        'GClass · 提醒测试成功',
         '课前本地提醒已就绪',
         fireAt,
         _buildDetails(),

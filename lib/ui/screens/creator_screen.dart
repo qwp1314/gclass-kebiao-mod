@@ -241,7 +241,7 @@ class CreatorScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'GClass 课刻不设账号体系、不植入广告、不上传你的教务账号、密码或个人课表。联网仅用于官方教务同步、解析规则热更新、版本更新检测与你主动提交的反馈。',
+                        'GClass不设账号体系、不植入广告、不上传你的教务账号、密码或个人课表。联网仅用于官方教务同步、解析规则热更新、版本更新检测与你主动提交的反馈。',
                         style: TextStyle(
                           fontSize: 13,
                           height: 1.55,
@@ -250,7 +250,7 @@ class CreatorScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        '当前版本：GClass 课刻 $versionLabel',
+                        '当前版本：GClass $versionLabel',
                         style: TextStyle(
                           fontSize: 12,
                           color: scheme.onSurfaceVariant.withValues(alpha: 0.8),

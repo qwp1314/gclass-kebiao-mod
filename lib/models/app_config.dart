@@ -310,7 +310,7 @@ class AppRemoteConfig {
       configVersion: json['configVersion'] as String? ?? 'bundled',
       schoolId: school['id'] as String? ?? 'gdbtu',
       schoolName: school['name'] as String? ?? '广东工商职业技术大学',
-      shortName: school['shortName'] as String? ?? 'GClass 课刻',
+      shortName: school['shortName'] as String? ?? 'GClass',
       urls: SchoolUrls.fromJson(
         (json['urls'] as Map<String, dynamic>?) ?? const {},
       ),

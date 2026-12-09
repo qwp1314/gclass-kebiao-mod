@@ -178,13 +178,13 @@ class UpdateService {
           publishedAt.length >= 10 ? publishedAt.substring(0, 10) : publishedAt;
 
       final remote = ReleaseInfo(
-        appName: 'GClass 课刻',
+        appName: 'GClass',
         version: version,
         versionCode: versionCode,
         buildDate: buildDate,
         apkUrl: apkUrl,
         downloadFilename: downloadFilename.isEmpty
-            ? 'GClass-课刻-v$version.apk'
+            ? 'GClass-v$version.apk'
             : downloadFilename,
         notes: _parseNotes((map['body'] as String?)),
         apkSizeBytes: sizeBytes,

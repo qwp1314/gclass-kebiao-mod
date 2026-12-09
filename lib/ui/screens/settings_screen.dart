@@ -138,7 +138,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
     final String msg;
     if (!enabled) {
-      msg = '已关闭并清空系统日历中的「GClass 课刻」课程日程';
+      msg = '已关闭并清空系统日历中的「GClass」课程日程';
     } else if (res.isOk) {
       msg = res.syncedCount > 0
           ? '已写入 ${res.syncedCount} 节近期课程到系统日历，开课前 ${widget.data.reminderMinutesBefore} 分钟将由系统日历准点响铃弹窗'
@@ -246,7 +246,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '提示：小米/红米/OPPO/vivo/华为等国产桌面可能默认拦截一键添加；如点击后未弹窗，点下方打开权限开启「桌面快捷方式」，或回到桌面双指捏合 → 添加小组件 → 搜索「GClass 课刻」手动拖放。',
+                  '提示：小米/红米/OPPO/vivo/华为等国产桌面可能默认拦截一键添加；如点击后未弹窗，点下方打开权限开启「桌面快捷方式」，或回到桌面双指捏合 → 添加小组件 → 搜索「GClass」手动拖放。',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.5,
@@ -285,8 +285,8 @@ class _SettingsScreenState extends State<SettingsScreen>
       PinWidgetStatus.requested =>
         '已发起添加「$label」：若未弹出确认窗或桌面没出现，请开启「桌面快捷方式」权限或回桌面双指捏合手动添加',
       PinWidgetStatus.unsupported =>
-        '当前桌面不支持一键唤起，请回到桌面双指捏合 → 小组件 → 找到「GClass 课刻」手动拖放',
-      PinWidgetStatus.failed => '唤起失败，请回到桌面手动添加「GClass 课刻」小组件',
+        '当前桌面不支持一键唤起，请回到桌面双指捏合 → 小组件 → 找到「GClass」手动拖放',
+      PinWidgetStatus.failed => '唤起失败，请回到桌面手动添加「GClass」小组件',
     };
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -400,7 +400,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                             subtitle: Text(
                               diag.ignoringBattery
                                   ? '已加入系统电池优化白名单'
-                                  : '点此将 GClass 课刻加入电池优化白名单',
+                                  : '点此将 GClass加入电池优化白名单',
                             ),
                             trailing: Icon(
                               diag.ignoringBattery
@@ -560,7 +560,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                   title: const Text('托管到系统日历提醒（推荐）'),
                   subtitle: Text(
                     _syncingCalendar
-                        ? '正在写入专属「GClass 课刻」系统日历...'
+                        ? '正在写入专属「GClass」系统日历...'
                         : '写入专属系统日历，杀后台/重启必弹横幅、响铃与震动，适配流体云/实况窗',
                   ),
                   value: data.calendarReminderEnabled,
