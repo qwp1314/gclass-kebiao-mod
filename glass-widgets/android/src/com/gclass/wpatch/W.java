@@ -235,6 +235,8 @@ final class W {
             clearPrefs(p, ed, "next2");
             ed.putString("widget_small_date1", today);
             ed.putString("widget_small_date2", dayKey(1));
+            // 翻篇等于换了数据：改一次版本号，逼桌面重建列表（否则仍显示旧的一批，出现空白）
+            ed.putString("widget_data_ver", verForRollover(p) + "-r" + today);
         } else {
             // 隔了多天或没有可用的明日数据：保留旧日期戳 => stale，提示打开 App 同步
             ed.putString("widget_today_state", "none");
@@ -242,8 +244,24 @@ final class W {
             ed.putString("widget_list_json_tomorrow", "[]");
             clearPrefs(p, ed, "next1");
             clearPrefs(p, ed, "next2");
+            ed.putString("widget_data_ver", verForRollover(p) + "-s" + today);
         }
         ed.commit();
+    }
+
+    /** 去掉之前翻篇时追加的后缀，得到 App 写入的基础版本号 */
+    private static String verForRollover(SharedPreferences p) {
+        String cur = p.getString("widget_data_ver", "0");
+        int cut = cur.length();
+        int r = cur.indexOf("-r");
+        int sIdx = cur.indexOf("-s");
+        if (r >= 0) {
+            cut = Math.min(cut, r);
+        }
+        if (sIdx >= 0) {
+            cut = Math.min(cut, sIdx);
+        }
+        return cur.substring(0, cut);
     }
 
     private static void copyPrefs(SharedPreferences p, SharedPreferences.Editor ed, String from, String to) {
