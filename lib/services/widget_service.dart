@@ -74,6 +74,7 @@ class WidgetService {
           'widget_header_tomorrow': tomorrowHeader,
           'widget_list_json': '[]',
           'widget_list_json_tomorrow': '[]',
+          'widget_week_json': _weekJson(data, config, today0, todayRows: '[]'),
           'widget_list_date': _dateKey(today0),
           'widget_updated_at': now.toIso8601String(),
           ...small,
@@ -98,6 +99,12 @@ class WidgetService {
             todayDone ? 'done' : (todayCourses.isEmpty ? 'none' : 'have'),
         'widget_list_json': todayDone ? '[]' : _rowsJson(todayCourses, config),
         'widget_list_json_tomorrow': _rowsJson(tomorrowCourses, config),
+        'widget_week_json': _weekJson(
+          data,
+          config,
+          today0,
+          todayRows: todayDone ? '[]' : _rowsJson(todayCourses, config),
+        ),
         'widget_list_date': _dateKey(today0),
         'widget_next_badge': small['next1_badge'] ?? '',
         'widget_next_title': small['next1_title'] ?? '',
@@ -116,6 +123,33 @@ class WidgetService {
   }
 
 
+
+
+  /// 整学期剩余日期的课表快照，key 为 yyyy-mm-dd（只存有课的日子）。
+  /// 桌面组件 0 点翻篇时直接查这张表，不依赖 App 再次打开，也不限天数。
+  static String _weekJson(
+    TimetableData data,
+    AppRemoteConfig config,
+    DateTime today0, {
+    String todayRows = '',
+  }) {
+    final map = <String, String>{};
+    if (todayRows.isNotEmpty) {
+      map[_dateKey(today0)] = todayRows;
+    }
+    // 学期最后一天：开学周一 + 总周数
+    final termEnd = data.startMondayDate
+        .add(Duration(days: data.totalWeeks * 7 - 1));
+    var d = today0.add(const Duration(days: 1));
+    while (!d.isAfter(termEnd)) {
+      final rows = data.coursesForDate(d);
+      if (rows.isNotEmpty) {
+        map[_dateKey(d)] = _rowsJson(rows, config);
+      }
+      d = d.add(const Duration(days: 1));
+    }
+    return jsonEncode(map);
+  }
 
   /// 大卡列表：整天的课都列出来，当日全部结束后照样显示（已下课）
   static String _rowsJson(List<CourseItem> courses, AppRemoteConfig config) {

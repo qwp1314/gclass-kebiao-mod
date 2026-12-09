@@ -220,6 +220,10 @@ final class W {
         }
         SharedPreferences.Editor ed = p.edit();
         String tomorrowJson = p.getString("widget_list_json_tomorrow", "");
+        // 翻篇后新的一天，「今日」「明日」都从 App 写好的学期快照里取，
+        // 不用等 App 再打开，也不受“只存 7 天”的限制
+        String nextJson = weekRows(p, dayKey(1));
+        String todayRows = weekRows(p, today);
         boolean canPromote = diff == 1 && tomorrowJson != null
                 && tomorrowJson.trim().length() > 2;
         // 标题一律换到当天（周次按学期起点推算）
@@ -228,7 +232,7 @@ final class W {
         if (canPromote) {
             // 昨晚写好的「明日」就是今天，整份提上来
             ed.putString("widget_list_json", tomorrowJson);
-            ed.putString("widget_list_json_tomorrow", "[]");
+            ed.putString("widget_list_json_tomorrow", nextJson);
             ed.putString("widget_today_state", "have");
             ed.putString("widget_list_date", today);
             copyPrefs(p, ed, "next2", "next1");
@@ -237,8 +241,19 @@ final class W {
             ed.putString("widget_small_date2", dayKey(1));
             // 翻篇等于换了数据：改一次版本号，逼桌面重建列表（否则仍显示旧的一批，出现空白）
             ed.putString("widget_data_ver", verForRollover(p) + "-r" + today);
+        } else if (todayRows != null && todayRows.trim().length() > 2) {
+            // 隔了多天（或昨晚的明日不可用），但学期快照里还有今天：直接用快照补全
+            ed.putString("widget_today_state", "have");
+            ed.putString("widget_list_json", todayRows);
+            ed.putString("widget_list_json_tomorrow", nextJson);
+            ed.putString("widget_list_date", today);
+            clearPrefs(p, ed, "next1");
+            clearPrefs(p, ed, "next2");
+            ed.putString("widget_small_date1", today);
+            ed.putString("widget_small_date2", dayKey(1));
+            ed.putString("widget_data_ver", verForRollover(p) + "-r" + today);
         } else {
-            // 隔了多天或没有可用的明日数据：保留旧日期戳 => stale，提示打开 App 同步
+            // 快照也没有（App 很久没同步）：保留旧日期戳 => stale，提示打开 App 同步
             ed.putString("widget_today_state", "none");
             ed.putString("widget_list_json", "[]");
             ed.putString("widget_list_json_tomorrow", "[]");
@@ -247,6 +262,21 @@ final class W {
             ed.putString("widget_data_ver", verForRollover(p) + "-s" + today);
         }
         ed.commit();
+    }
+
+    /** 从「未来 7 天快照」里取某一天的课程行；取不到返回 [] */
+    private static String weekRows(SharedPreferences p, String dayKey) {
+        String raw = p.getString("widget_week_json", "");
+        if (raw == null || raw.length() < 3) {
+            return "[]";
+        }
+        try {
+            JSONObject week = new JSONObject(raw);
+            String rows = week.optString(dayKey, "");
+            return rows != null && rows.trim().length() > 2 ? rows : "[]";
+        } catch (Throwable t) {
+            return "[]";
+        }
     }
 
     /** 去掉之前翻篇时追加的后缀，得到 App 写入的基础版本号 */

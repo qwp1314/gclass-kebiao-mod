@@ -77,12 +77,15 @@ public class BigProvider extends AppWidgetProvider {
 
         // 右上角切换按钮固定在卡片上，不随页面平移；点按才播「缩成点→放大成新字」
         int flip = W.id(c, "widget_toggle_flip");
-        if (flip != 0) {
+        // 点击挂在比按钮更大的透明热区上，手指更容易点中
+        int hit = W.id(c, "widget_toggle_hit");
+        int touch = hit != 0 ? hit : flip;
+        if (touch != 0) {
             Intent tg = new Intent(c, ModeReceiver.class);
             tg.setAction(ACTION_TOGGLE);
             PendingIntent tp = PendingIntent.getBroadcast(c, 502, tg,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            v.setOnClickPendingIntent(flip, tp);
+            v.setOnClickPendingIntent(touch, tp);
         }
 
         if (animate) {
