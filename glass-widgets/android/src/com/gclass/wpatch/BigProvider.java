@@ -99,13 +99,7 @@ public class BigProvider extends AppWidgetProvider {
                 }
             }
         } else {
-            // 先把两个翻页器收起来再定位到目标页，最后只显示目标那个：整个过程不触发动画
-            if (fwd != 0) {
-                v.setViewVisibility(fwd, 8);
-            }
-            if (rev != 0) {
-                v.setViewVisibility(rev, 8);
-            }
+            // 无动画换页：先把目标页定位好再显示，避免中间露出一帧空白（闪一下）
             if (fwd != 0) {
                 v.setInt(fwd, "setDisplayedChild", tomorrow ? 1 : 0);
             }
@@ -116,9 +110,15 @@ public class BigProvider extends AppWidgetProvider {
                 if (fwd != 0) {
                     v.setViewVisibility(fwd, 0);
                 }
+                if (rev != 0) {
+                    v.setViewVisibility(rev, 8);
+                }
             } else {
                 if (rev != 0) {
                     v.setViewVisibility(rev, 0);
+                }
+                if (fwd != 0) {
+                    v.setViewVisibility(fwd, 8);
                 }
             }
         }

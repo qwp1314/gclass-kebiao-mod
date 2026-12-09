@@ -84,7 +84,19 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
 
     @Override
     public RemoteViews getLoadingView() {
-        return null;
+        // 列表首次加载时给个占位行，避免卡片先空白一下再出内容
+        int layout = W.layoutId(ctx, "widget_row_item");
+        if (layout == 0) {
+            return null;
+        }
+        RemoteViews v = new RemoteViews(ctx.getPackageName(), layout);
+        int titleId = W.id(ctx, "item_title");
+        int metaId = W.id(ctx, "item_meta");
+        int timeId = W.id(ctx, "item_time");
+        if (titleId != 0) v.setTextViewText(titleId, " ");
+        if (metaId != 0) v.setTextViewText(metaId, " ");
+        if (timeId != 0) v.setTextViewText(timeId, " ");
+        return v;
     }
 
     @Override
