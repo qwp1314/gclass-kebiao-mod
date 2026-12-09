@@ -364,7 +364,7 @@ class _HomeShellState extends State<HomeShell> {
                   ),
                 ],
               ),
-              body: IndexedStack(
+              body: _SlidingTabs(
                 index: _tabIndex,
                 children: [
                   RepaintBoundary(
@@ -412,6 +412,103 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// 仅负责"整页位移"的切页容器：页面内容、布局、样式与 IndexedStack 完全一致，
+/// 切换时旧页向左（或向右）移出、新页从另一侧移入，320ms 缓出。
+/// 非切页状态下只渲染当前页，不产生任何额外绘制，保证 UI 与原来一模一样。
+class _SlidingTabs extends StatefulWidget {
+  final int index;
+  final List<Widget> children;
+
+  const _SlidingTabs({required this.index, required this.children});
+
+  @override
+  State<_SlidingTabs> createState() => _SlidingTabsState();
+}
+
+class _SlidingTabsState extends State<_SlidingTabs>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 320),
+  );
+
+  int _from = 0;
+  int _to = 0;
+  double _dir = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = _to = widget.index;
+    _controller.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant _SlidingTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.index != _to) {
+      _from = _to;
+      _to = widget.index;
+      _dir = _to > _from ? 1 : -1; // 往右的 Tab 从左滑入，返回时从右滑入
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return ClipRect(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, _) {
+              final animating = _controller.isAnimating;
+              final t = Curves.easeOutCubic
+                  .transform(_controller.value.clamp(0.0, 1.0));
+              final children = <Widget>[];
+              for (var i = 0; i < widget.children.length; i++) {
+                var dx = 0.0;
+                var visible = i == _to;
+                var interactive = i == _to;
+                if (animating) {
+                  if (i == _from) {
+                    dx = -_dir * t * width;
+                    visible = true;
+                    interactive = false;
+                  } else if (i == _to) {
+                    dx = _dir * (1 - t) * width;
+                    visible = true;
+                  }
+                }
+                if (!visible) continue;
+                children.add(
+                  Positioned.fill(
+                    child: Transform.translate(
+                      offset: Offset(dx, 0),
+                      child: IgnorePointer(
+                        ignoring: !interactive,
+                        child: widget.children[i],
+                      ),
+                    ),
+                  ),
+                );
+              }
+              return Stack(children: children);
+            },
+          ),
         );
       },
     );
