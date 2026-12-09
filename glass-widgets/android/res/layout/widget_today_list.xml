@@ -1,55 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout android:orientation="vertical" android:id="@+id/widget_list_root" android:background="@drawable/widget_bg_card" android:paddingLeft="14.0dip" android:paddingTop="12.0dip" android:paddingRight="14.0dip" android:paddingBottom="8.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent"
   xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 区域一：标题条。自己一条卷轴、自己裁剪，与课程列表互不牵连 -->
-    <FrameLayout android:id="@+id/widget_head_zone" android:layout_width="fill_parent" android:layout_height="22.0dip">
-        <ViewFlipper android:id="@+id/widget_flipper_head" android:inAnimation="@anim/w_slide_in_right" android:outAnimation="@anim/w_slide_out_left" android:animateFirstView="true" android:layout_width="fill_parent" android:layout_height="fill_parent">
-            <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:gravity="center_vertical" android:id="@+id/tv_list_header" android:paddingRight="60.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent" android:text="今日课表" android:maxLines="1" android:includeFontPadding="false" />
-            <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:gravity="center_vertical" android:id="@+id/tv_list_header_t" android:paddingRight="60.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent" android:text="明日课表" android:maxLines="1" android:includeFontPadding="false" />
+    <FrameLayout android:id="@+id/widget_pages" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
+        <ViewFlipper android:id="@+id/widget_flipper" android:inAnimation="@anim/w_slide_in_right" android:outAnimation="@anim/w_slide_out_left" android:animateFirstView="true" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/tv_list_header" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="今日课表" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" />
+                <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_mode_toggle" android:visibility="invisible" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6.0dip" android:text="今日" android:maxLines="1" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
+                <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="今日暂无排课" android:includeFontPadding="false" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
+            </LinearLayout>
+            <ListView android:id="@+id/widget_list" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" android:layout_weight="1.0" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/tv_list_header_t" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="明日课表" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" />
+                <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_mode_toggle_t" android:visibility="invisible" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6.0dip" android:text="明日" android:maxLines="1" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block_t" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
+                <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="明日暂无排课" android:includeFontPadding="false" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
+            </LinearLayout>
+            <ListView android:id="@+id/widget_list_t" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" android:layout_weight="1.0" />
+        </LinearLayout>
         </ViewFlipper>
-        <ViewFlipper android:id="@+id/widget_flipper_head_rev" android:inAnimation="@anim/w_slide_in_left" android:outAnimation="@anim/w_slide_out_right" android:animateFirstView="true" android:visibility="invisible" android:layout_width="fill_parent" android:layout_height="fill_parent">
-            <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:gravity="center_vertical" android:id="@+id/tv_list_header_tr" android:paddingRight="60.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent" android:text="明日课表" android:maxLines="1" android:includeFontPadding="false" />
-            <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:gravity="center_vertical" android:id="@+id/tv_list_header_r" android:paddingRight="60.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent" android:text="今日课表" android:maxLines="1" android:includeFontPadding="false" />
+        <ViewFlipper android:id="@+id/widget_flipper_rev" android:inAnimation="@anim/w_slide_in_left" android:outAnimation="@anim/w_slide_out_right" android:animateFirstView="true" android:visibility="invisible" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/tv_list_header_tr" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="明日课表" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" />
+                <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_mode_toggle_tr" android:visibility="invisible" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6.0dip" android:text="明日" android:maxLines="1" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block_tr" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
+                <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_tr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="明日暂无排课" android:includeFontPadding="false" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_tr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
+            </LinearLayout>
+            <ListView android:id="@+id/widget_list_tr" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" android:layout_weight="1.0" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/tv_list_header_r" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="今日课表" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" />
+                <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_mode_toggle_r" android:visibility="invisible" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6.0dip" android:text="今日" android:maxLines="1" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block_r" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
+                <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_r" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="今日暂无排课" android:includeFontPadding="false" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_r" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
+            </LinearLayout>
+            <ListView android:id="@+id/widget_list_r" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" android:layout_weight="1.0" />
+        </LinearLayout>
         </ViewFlipper>
-        <!-- 右上角切换按钮固定在卡片上，不随任何区域平移 -->
-        <ViewFlipper android:id="@+id/widget_toggle_flip" android:inAnimation="@anim/w_dot_in" android:outAnimation="@anim/w_dot_out" android:animateFirstView="false" android:layout_gravity="top|right" android:layout_width="wrap_content" android:layout_height="22.0dip">
+        <ViewFlipper android:id="@+id/widget_toggle_flip" android:inAnimation="@anim/w_dot_in" android:outAnimation="@anim/w_dot_out" android:animateFirstView="false" android:layout_gravity="top|right" android:layout_marginTop="0.0dip" android:layout_marginRight="0.0dip" android:layout_width="wrap_content" android:layout_height="22.0dip">
             <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_toggle_m" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="今日" android:maxLines="1" android:includeFontPadding="false" />
             <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_toggle_t" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="明日" android:maxLines="1" android:includeFontPadding="false" />
-        </ViewFlipper>
-    </FrameLayout>
-    <!-- 区域二：课程列表。另一条卷轴，同样自己裁剪 -->
-    <FrameLayout android:id="@+id/widget_pages" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
-        <ViewFlipper android:id="@+id/widget_flipper_rows" android:inAnimation="@anim/w_slide_in_right" android:outAnimation="@anim/w_slide_out_left" android:animateFirstView="true" android:layout_width="fill_parent" android:layout_height="fill_parent">
-            <FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
-                <ListView android:id="@+id/widget_list" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" />
-                <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent">
-                    <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="今日暂无排课" android:includeFontPadding="false" />
-                    <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
-                </LinearLayout>
-            </FrameLayout>
-            <FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
-                <ListView android:id="@+id/widget_list_t" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" />
-                <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block_t" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent">
-                    <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="明日暂无排课" android:includeFontPadding="false" />
-                    <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
-                </LinearLayout>
-            </FrameLayout>
-        </ViewFlipper>
-        <ViewFlipper android:id="@+id/widget_flipper_rows_rev" android:inAnimation="@anim/w_slide_in_left" android:outAnimation="@anim/w_slide_out_right" android:animateFirstView="true" android:visibility="invisible" android:layout_width="fill_parent" android:layout_height="fill_parent">
-            <FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
-                <ListView android:id="@+id/widget_list_tr" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" />
-                <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block_tr" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent">
-                    <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_tr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="明日暂无排课" android:includeFontPadding="false" />
-                    <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_tr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
-                </LinearLayout>
-            </FrameLayout>
-            <FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
-                <ListView android:id="@+id/widget_list_r" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="4.0dip" android:divider="@null" android:dividerHeight="0.0dip" />
-                <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block_r" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent">
-                    <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_r" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="今日暂无排课" android:includeFontPadding="false" />
-                    <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_r" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
-                </LinearLayout>
-            </FrameLayout>
         </ViewFlipper>
     </FrameLayout>
 </LinearLayout>

@@ -91,21 +91,32 @@ public class BigProvider extends AppWidgetProvider {
             fillPage(v, c, widgetId, true, "_t", "tomorrow", "f");
             fillPage(v, c, widgetId, true, "_tr", "tomorrow", "r");
             fillPage(v, c, widgetId, false, "_r", "today", "r");
-            // 标题条与课程列表各一条卷轴：同拍启动、各自平移、各自裁剪
-            int[] fwd = {W.id(c, "widget_flipper_head"), W.id(c, "widget_flipper_rows")};
-            int[] rev = {W.id(c, "widget_flipper_head_rev"), W.id(c, "widget_flipper_rows_rev")};
-            // 先把另一组藏起来并复位，再让目标组显示并 0->1 滑动。
-            // 顺序很关键：同区域里两个翻页器叠在同一个 FrameLayout 里，
+            int fwd = W.id(c, "widget_flipper");
+            int rev = W.id(c, "widget_flipper_rev");
+            // 先把另一个翻页器藏起来并复位，再让目标翻页器显示并 0->1 滑动。
+            // 顺序很关键：两个翻页器叠在同一个 FrameLayout 里，
             // 先藏后滑可以保证滑出的一页不会被另一个可见的翻页器压住。
             if (flip != 0) {
                 v.setInt(flip, "setDisplayedChild", tomorrow ? 1 : 0);
             }
             if (tomorrow) {
-                hideReset(v, rev);
-                showPlay(v, fwd);
+                if (rev != 0) {
+                    v.setViewVisibility(rev, 4);
+                    v.setInt(rev, "setDisplayedChild", 0);
+                }
+                if (fwd != 0) {
+                    v.setViewVisibility(fwd, 0);
+                    v.setInt(fwd, "setDisplayedChild", 1);
+                }
             } else {
-                hideReset(v, fwd);
-                showPlay(v, rev);
+                if (fwd != 0) {
+                    v.setViewVisibility(fwd, 4);
+                    v.setInt(fwd, "setDisplayedChild", 0);
+                }
+                if (rev != 0) {
+                    v.setViewVisibility(rev, 0);
+                    v.setInt(rev, "setDisplayedChild", 1);
+                }
             }
         } else {
             // 重建（分钟刷新 / 同步 / 返回桌面）：四个页面都填好，只切显隐，
@@ -114,14 +125,22 @@ public class BigProvider extends AppWidgetProvider {
             fillPage(v, c, widgetId, true, "_t", "tomorrow", "f");
             fillPage(v, c, widgetId, true, "_tr", "tomorrow", "r");
             fillPage(v, c, widgetId, false, "_r", "today", "r");
-            int[] fwd2 = {W.id(c, "widget_flipper_head"), W.id(c, "widget_flipper_rows")};
-            int[] rev2 = {W.id(c, "widget_flipper_head_rev"), W.id(c, "widget_flipper_rows_rev")};
+            int fwd2 = W.id(c, "widget_flipper");
+            int rev2 = W.id(c, "widget_flipper_rev");
             if (tomorrow) {
-                visOnly(v, rev2, 0);
-                visOnly(v, fwd2, 4);
+                if (rev2 != 0) {
+                    v.setViewVisibility(rev2, 0);
+                }
+                if (fwd2 != 0) {
+                    v.setViewVisibility(fwd2, 4);
+                }
             } else {
-                visOnly(v, fwd2, 0);
-                visOnly(v, rev2, 4);
+                if (fwd2 != 0) {
+                    v.setViewVisibility(fwd2, 0);
+                }
+                if (rev2 != 0) {
+                    v.setViewVisibility(rev2, 4);
+                }
             }
         }
 
@@ -135,35 +154,6 @@ public class BigProvider extends AppWidgetProvider {
             }
         }
         return v;
-    }
-
-    /** 藏起来并复位到第 0 页，不播动画 */
-    private static void hideReset(RemoteViews v, int[] ids) {
-        for (int id : ids) {
-            if (id != 0) {
-                v.setViewVisibility(id, 4);
-                v.setInt(id, "setDisplayedChild", 0);
-            }
-        }
-    }
-
-    /** 显示并从第 0 页滑到第 1 页，触发卷轴动画 */
-    private static void showPlay(RemoteViews v, int[] ids) {
-        for (int id : ids) {
-            if (id != 0) {
-                v.setViewVisibility(id, 0);
-                v.setInt(id, "setDisplayedChild", 1);
-            }
-        }
-    }
-
-    /** 只切显隐，绝不调用 setDisplayedChild */
-    private static void visOnly(RemoteViews v, int[] ids, int visibility) {
-        for (int id : ids) {
-            if (id != 0) {
-                v.setViewVisibility(id, visibility);
-            }
-        }
     }
 
     /** sfx 是控件 id 后缀；uriView/uriPage 决定列表数据源指向哪一栏 */
