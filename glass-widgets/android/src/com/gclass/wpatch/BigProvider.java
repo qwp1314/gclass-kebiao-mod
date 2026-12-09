@@ -99,7 +99,14 @@ public class BigProvider extends AppWidgetProvider {
                 }
             }
         } else {
-            // 无动画换页：先把目标页定位好再显示，避免中间露出一帧空白（闪一下）
+            // 无动画换页：先收起两个翻页器再定位目标页，最后只显示目标那个。
+            // 桌面重建视图（返回桌面、重启桌面）时也不会把滑动再播一遍，避免闪一下
+            if (fwd != 0) {
+                v.setViewVisibility(fwd, 8);
+            }
+            if (rev != 0) {
+                v.setViewVisibility(rev, 8);
+            }
             if (fwd != 0) {
                 v.setInt(fwd, "setDisplayedChild", tomorrow ? 1 : 0);
             }
@@ -110,15 +117,9 @@ public class BigProvider extends AppWidgetProvider {
                 if (fwd != 0) {
                     v.setViewVisibility(fwd, 0);
                 }
-                if (rev != 0) {
-                    v.setViewVisibility(rev, 8);
-                }
             } else {
                 if (rev != 0) {
                     v.setViewVisibility(rev, 0);
-                }
-                if (fwd != 0) {
-                    v.setViewVisibility(fwd, 8);
                 }
             }
         }
