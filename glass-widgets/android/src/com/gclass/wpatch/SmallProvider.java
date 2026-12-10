@@ -14,7 +14,10 @@ public class SmallProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager mgr, int[] ids) {
-        W.rollover(c);
+        try {
+            W.rollover(c);
+        } catch (Throwable ignored) {
+        }
         for (int id : ids) {
             RemoteViews v = build(c);
             if (v != null) {
@@ -35,16 +38,35 @@ public class SmallProvider extends AppWidgetProvider {
     }
 
     static RemoteViews build(Context c) {
+        try {
+            return buildInner(c);
+        } catch (Throwable t) {
+            int layout = W.layoutId(c, "widget_next_class");
+            if (layout == 0) {
+                return null;
+            }
+            RemoteViews v = new RemoteViews(c.getPackageName(), layout);
+            int b = W.id(c, "tv_next_badge");
+            int ti = W.id(c, "tv_next_title");
+            if (b != 0) {
+                v.setTextViewText(b, "组件异常");
+            }
+            if (ti != 0) {
+                v.setTextViewText(ti, t.getClass().getSimpleName() + ": " + t.getMessage());
+            }
+            return v;
+        }
+    }
+
+    static RemoteViews buildInner(Context c) {
         int layout = W.layoutId(c, "widget_next_class");
         if (layout == 0) {
             return null;
         }
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         int root = W.id(c, "widget_next_root");
-        int bg = W.bg(c, true);
-        if (root != 0 && bg != 0) {
-            v.setInt(root, "setBackgroundResource", bg);
-        }
+        // 背景由布局里的 @drawable/widget_bg_* 决定，drawable-night 自动跟随系统深色，
+        // 不再用代码按 night() 选图（组件进程的资源配置可能是旧的，会选错成浅色）
 
         int badgeId = W.id(c, "tv_next_badge");
         int titleId = W.id(c, "tv_next_title");

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter, TileMode;
 import 'package:flutter/material.dart';
 import '../../models/app_config.dart';
 import '../../models/course.dart';
@@ -152,21 +153,56 @@ class _TodayScreenState extends State<TodayScreen> {
         const SizedBox(height: 16),
 
         AnimatedSwitcher(
+          // 今日/明日两页高度不同：默认布局是居中 Stack，新页面会按更高的那一页居中，
+          // 切换瞬间整块内容先往下掉再回位，看起来像“下沉又弹回”。改成顶部对齐。
+          layoutBuilder: (currentChild, previousChildren) => Stack(
+            alignment: Alignment.topCenter,
+            children: <Widget>[
+              ...previousChildren,
+              if (currentChild != null) currentChild,
+            ],
+          ),
+          // 切页过渡时长：定在 450ms
           duration: reduceMotion
               ? Duration.zero
-              : const Duration(milliseconds: 220),
+              : const Duration(milliseconds: 450),
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: Offset(showingTomorrow ? 0.04 : -0.04, 0),
-                end: Offset.zero,
-              ).animate(anim),
-              child: child,
-            ),
-          ),
+          transitionBuilder: (child, anim) {
+            final faded = FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: Offset(showingTomorrow ? 0.04 : -0.04, 0),
+                  end: Offset.zero,
+                ).animate(anim),
+                child: child,
+              ),
+            );
+            if (reduceMotion) {
+              return faded;
+            }
+            // 高斯模糊过渡：进入页 sigma 12→0，离开页 0→12（anim.value 走向相反），
+            // 两页都虚化后交叉淡入淡出，避免两页文字叠在一起发糊。
+            return AnimatedBuilder(
+              animation: anim,
+              child: faded,
+              builder: (context, inner) {
+                final sigma = (1 - anim.value) * 12.0;
+                if (sigma < 0.8) {
+                  return inner!;
+                }
+                return ImageFiltered(
+                  imageFilter: ImageFilter.blur(
+                    sigmaX: sigma,
+                    sigmaY: sigma,
+                    tileMode: TileMode.decal,
+                  ),
+                  child: inner,
+                );
+              },
+            );
+          },
           child: Column(
             key: ValueKey('${view.date.toIso8601String()}_${view.courses.length}'),
             crossAxisAlignment: CrossAxisAlignment.start,

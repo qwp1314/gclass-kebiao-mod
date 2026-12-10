@@ -65,7 +65,8 @@ final class Tick {
         if (am == null) {
             return;
         }
-        long at = System.currentTimeMillis() + 120L;
+        // 卷轴动画 420ms，等它播完再覆盖静态帧，中途覆盖会把动画掐断
+        long at = System.currentTimeMillis() + 470L;
         try {
             if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
                 am.set(AlarmManager.RTC_WAKEUP, at, playPending(c));

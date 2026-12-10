@@ -1,7 +1,7 @@
 name: gdbtu_kebiao
 description: 广工商极速课表 — 一次登录同步，之后本地秒开今日与周课表，支持桌面小组件与课前提醒。
 publish_to: 'none'
-version: 1.1.4+61
+version: 1.1.5+76
 
 environment:
   sdk: '>=3.5.0 <4.0.0'

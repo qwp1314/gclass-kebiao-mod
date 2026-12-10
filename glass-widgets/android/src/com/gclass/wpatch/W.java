@@ -426,7 +426,12 @@ final class W {
 
     /** 大卡行内：距上课 X / 上课中 · 剩 X / 已下课；明日栏只给时刻，不给倒计时 */
     static String rowCountdown(Context c, Row r, long now) {
-        if (tomorrowView(c)) {
+        return rowCountdown(c, r, now, tomorrowView(c));
+    }
+
+    /** 按“这一页是哪一栏”来算小字，不能跟着全局视图走，否则切页时两页的小字会一起变 */
+    static String rowCountdown(Context c, Row r, long now, boolean tomorrowPage) {
+        if (tomorrowPage) {
             return "明日 " + startText(r);
         }
         if (now < r.start) {
@@ -440,7 +445,11 @@ final class W {
     }
 
     static String rowMeta(Context c, Row r, long now) {
+        return rowMeta(c, r, now, tomorrowView(c));
+    }
+
+    static String rowMeta(Context c, Row r, long now, boolean tomorrowPage) {
         String room = r.room.length() == 0 ? "教室待定" : r.room;
-        return room + " · " + rowCountdown(c, r, now);
+        return room + " · " + rowCountdown(c, r, now, tomorrowPage);
     }
 }
