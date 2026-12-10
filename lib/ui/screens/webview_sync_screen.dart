@@ -53,6 +53,10 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
   bool _syncCompleted = false;
   bool _unmountWebView = false;
   bool _isExitingCover = false;
+  // WebView 挂在稳定 key 上：任何 setState 都不许把 PlatformView 重建掉
+  final GlobalKey _webViewKey = GlobalKey();
+  // DONE 之前连续等到页面真正画出表格再撤 Cover，避免撤早了露出半张白页
+  int _doneGuardTicks = 0;
   bool _finished = false;
   double _loadProgress = 0;
 
@@ -371,6 +375,32 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
           break;
 
         case 'DONE':
+          // 解析器读到数据 ≠ 页面已经画好。iframe / 表格常常晚一拍，
+          // Cover 在这里撤早了就是「画面消失一下再出现」。
+          // 先确认页面上真的有表格，连续等不到就放行，避免死等。
+          int tableCount = 0;
+          try {
+            final probe = await _controller!.evaluateJavascript(
+              source: "document.querySelectorAll('table').length",
+            );
+            tableCount = probe is num
+                ? probe.toInt()
+                : int.tryParse('${probe ?? 0}') ?? 0;
+          } catch (_) {
+            tableCount = 0;
+          }
+          if (tableCount < 2 && _doneGuardTicks < 3) {
+            _doneGuardTicks++;
+            if (mounted) {
+              setState(() {
+                _hideWebViewWithMetaBalls = true;
+                _statusTitle = '正在等课表渲染完成';
+                _statusSubtitle = '马上就好，稍候一下';
+              });
+            }
+            return;
+          }
+
           final rawCourses = (state['courses'] as List<dynamic>?) ?? const [];
           final rawUnslotted =
               (state['unslottedCourses'] as List<dynamic>?) ?? const [];
@@ -451,17 +481,27 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
   }
 
   Future<void> _clearCookiesAndRestart() async {
-    await CookieManager.instance().deleteAllCookies();
+    // 先把遮罩盖上再清 Cookie，否则「清 Cookie → 白屏 → 重载」会裸闪一下。
     _lastRedirectedTarget = null;
     _waitingHomepageTicks = 0;
-    setState(() {
-      _hideWebViewWithMetaBalls = false;
-      _userForcedWebViewVisible = false;
-      _statusTitle = '已清除登录态，请重新登录统一身份认证';
-    });
+    _doneGuardTicks = 0;
+    _isExitingCover = false;
+    _finished = false;
+    if (mounted) {
+      setState(() {
+        _hideWebViewWithMetaBalls = true;
+        _userForcedWebViewVisible = false;
+        _loadProgress = 0;
+        _statusTitle = '已清除登录态，正在重新打开统一身份认证';
+        _statusSubtitle = '马上就好';
+      });
+    }
+    await CookieManager.instance().deleteAllCookies();
     await _controller?.loadUrl(
       urlRequest: URLRequest(url: WebUri(widget.config.urls.entryUrl)),
     );
+    // 重载期间继续轮询，页面就绪后由 LOGIN_REQUIRED / NAVIGATE / DONE 分支自然撤遮罩
+    _startPolling();
   }
 
   Future<void> _exitCleanlyFromCover() async {
@@ -538,6 +578,13 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
             if (!_unmountWebView)
               Column(
                 children: [
+                  // 顶部条 + 进度条固定占一个槽位：显隐只改内容不改子树结构，
+                  // 否则 Column 子节点下标变动会让下面的 PlatformView 重建。
+                  SizedBox(
+                    width: double.infinity,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                   if (!showCover)
                     Container(
                       width: double.infinity,
@@ -567,9 +614,13 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
                     ),
                   if (!showCover && _loadProgress > 0 && _loadProgress < 1)
                     LinearProgressIndicator(value: _loadProgress, minHeight: 2),
+                      ],
+                    ),
+                  ),
                   if (!kIsWeb)
                     Expanded(
                       child: InAppWebView(
+                        key: _webViewKey,
                         initialUrlRequest:
                             URLRequest(url: WebUri(_initialUrl)),
                         initialSettings: InAppWebViewSettings(

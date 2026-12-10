@@ -152,7 +152,17 @@ class _TodayScreenState extends State<TodayScreen> {
         ),
         const SizedBox(height: 16),
 
-        AnimatedSwitcher(
+        // 今日/明日两页的课程数不同，两页高度本来就不一样。
+        // 外面这层 AnimatedSize 让高度跟着切页动画一起过渡，
+        // 否则切完那一刻父级突然按新页重新算高度，下面的内容会“跳”一下。
+        AnimatedSize(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 450),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          clipBehavior: Clip.none,
+          child: AnimatedSwitcher(
           // 今日/明日两页高度不同：默认布局是居中 Stack，新页面会按更高的那一页居中，
           // 切换瞬间整块内容先往下掉再回位，看起来像“下沉又弹回”。改成顶部对齐。
           layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -249,6 +259,7 @@ class _TodayScreenState extends State<TodayScreen> {
               ],
             ],
           ),
+        ),
         ),
 
         if (widget.data.unslottedCourses.isNotEmpty) ...[

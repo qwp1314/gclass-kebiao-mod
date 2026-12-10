@@ -81,13 +81,13 @@ final class Tick {
         }
     }
 
-    /** 只重排大卡、且不 notify 列表，避免动画播放中被宿主重建视图打断 */
+    /** 只补大卡的静态帧（轻量帧，不重绑列表），避免动画播完还留着带滑动的指令 */
     static void playRefresh(Context c) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
         if (big != null) {
             for (int id : big) {
-                android.widget.RemoteViews v = BigProvider.build(c, id, true);
+                android.widget.RemoteViews v = BigProvider.buildSwap(c, W.tomorrowView(c));
                 if (v != null) {
                     mgr.updateAppWidget(id, v);
                 }
@@ -95,15 +95,28 @@ final class Tick {
         }
     }
 
+
+    /** 只刷小卡（大卡的切页帧是轻量帧，不走整卡重建） */
+    static void refreshSmall(Context c) {
+        W.rollover(c);
+        AppWidgetManager mgr = AppWidgetManager.getInstance(c);
+        int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
+        if (small != null) {
+            for (int id : small) {
+                android.widget.RemoteViews v = SmallProvider.build(c);
+                if (v != null) {
+                    mgr.updateAppWidget(id, v);
+                }
+            }
+        }
+        schedule(c);
+    }
+
     static void refreshAll(Context c) {
         W.rollover(c);
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
-        int listId = W.id(c, "widget_list");
-        int listIdT = W.id(c, "widget_list_t");
-        int listIdTr = W.id(c, "widget_list_tr");
-        int listIdR = W.id(c, "widget_list_r");
         if (small != null) {
             for (int id : small) {
                 android.widget.RemoteViews v = SmallProvider.build(c);
@@ -117,18 +130,6 @@ final class Tick {
                 android.widget.RemoteViews v = BigProvider.build(c, id);
                 if (v != null) {
                     mgr.updateAppWidget(id, v);
-                }
-                if (listId != 0) {
-                    mgr.notifyAppWidgetViewDataChanged(id, listId);
-                }
-                if (listIdT != 0) {
-                    mgr.notifyAppWidgetViewDataChanged(id, listIdT);
-                }
-                if (listIdTr != 0) {
-                    mgr.notifyAppWidgetViewDataChanged(id, listIdTr);
-                }
-                if (listIdR != 0) {
-                    mgr.notifyAppWidgetViewDataChanged(id, listIdR);
                 }
             }
         }

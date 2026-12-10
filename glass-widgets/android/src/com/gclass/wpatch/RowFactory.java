@@ -67,7 +67,7 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
         int cardId = W.id(ctx, "item_card");
 
         if (titleId != 0) v.setTextViewText(titleId, r.name);
-        if (metaId != 0) v.setTextViewText(metaId, W.rowMeta(ctx, r, now));
+        if (metaId != 0) v.setTextViewText(metaId, W.rowMeta(ctx, r, now, tomorrowView));
         if (timeId != 0) v.setTextViewText(timeId, W.startText(r));
         if (cardId != 0) {
             int card = W.drawableId(ctx, "widget_row_card");
