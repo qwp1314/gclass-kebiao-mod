@@ -100,17 +100,12 @@ public class BigProvider extends AppWidgetProvider {
         int rendered = W.prefs(c).getInt("widget_view_rendered", -1);
         boolean animate = seq != rendered;
 
-        // 点按和重建都用同一份布局（含两个翻页器）：
-        // 宿主在布局 id 变化时会重建视图，正在播的动画会被当场换掉，
-        // 所以「动画版 / 静态版两套布局」的写法会让卷轴效果整个消失。
-        // 动画帧用带翻页器的布局（点按那一下需要它）；
-        // 其余重建走静态布局：里面没有 ViewFlipper，宿主重建时不可能再播一遍滑动。
-        int layout = animate
-                ? W.layoutId(c, "widget_today_list")
-                : W.layoutId(c, "widget_today_list_still");
-        if (layout == 0) {
-            layout = W.layoutId(c, "widget_today_list");
-        }
+        // 点按和重建都必须用同一份布局（同一个 layout id）：
+        // 宿主一旦发现 layout id 变了就会重新膨胀视图树，动画指令作用在
+        // 还没挂上去的新树上会被直接丢掉 —— 这就是「第一下点按没动画」的根因。
+        // 所以动画页（两个翻页器）和静态页（page_still_*）放在同一份布局里，
+        // 靠显隐切换：静态帧里翻页器是 gone 且不触发滑动，动画帧里才让翻页器滑。
+        int layout = W.layoutId(c, "widget_today_list");
         if (layout == 0) {
             return null;
         }
@@ -156,6 +151,15 @@ public class BigProvider extends AppWidgetProvider {
             if (flip != 0) {
                 v.setInt(flip, "setDisplayedChild", tomorrow ? 1 : 0);
             }
+            // 先把静态页藏掉，再让翻页器滑；否则静态页会压住正在滑的两页
+            int pgT0 = W.id(c, "page_still_today");
+            int pgM0 = W.id(c, "page_still_tomorrow");
+            if (pgT0 != 0) {
+                v.setViewVisibility(pgT0, 4);
+            }
+            if (pgM0 != 0) {
+                v.setViewVisibility(pgM0, 4);
+            }
             if (tomorrow) {
                 if (rev != 0) {
                     v.setViewVisibility(rev, 4);
@@ -178,12 +182,10 @@ public class BigProvider extends AppWidgetProvider {
             // 动画播完后补一帧静态帧，避免宿主把带指令的那份一直缓存着、回桌面就重播
             Tick.play(c);
         } else {
-            // 重建（分钟刷新 / 同步 / 返回桌面）：四个页面都填好，只切显隐，
-            // 绝不调用 setDisplayedChild，所以永远不会重播滑动
-            fillPage(v, c, widgetId, false, "", "today", "f");
-            fillPage(v, c, widgetId, true, "_t", "tomorrow", "f");
-            fillPage(v, c, widgetId, true, "_tr", "tomorrow", "r");
-            fillPage(v, c, widgetId, false, "_r", "today", "r");
+            // 重建（分钟刷新 / 同步 / 返回桌面）：静态页显隐 + 翻页器全部藏起来。
+            // 缓存里绝不出现会真的滑动的指令，所以永远不会重播。
+            fillPage(v, c, widgetId, false, "_s", "today", "f");
+            fillPage(v, c, widgetId, true, "_st", "tomorrow", "f");
             String label = tomorrow ? "明日" : "今日";
             int togM2 = W.id(c, "widget_toggle_m");
             int togT2 = W.id(c, "widget_toggle_t");
@@ -193,30 +195,30 @@ public class BigProvider extends AppWidgetProvider {
             if (togT2 != 0) {
                 v.setTextViewText(togT2, label);
             }
+            // 按钮这里绝对不能动 setDisplayedChild：一动就会播「缩点→放大」那套动画，
+            // 回桌面重建时就成了按钮重播。静态帧只把两个子文字都写成当前栏，
+            // 显示着的那一页自然就是对的。
             int pgToday = W.id(c, "page_still_today");
             int pgTomorrow = W.id(c, "page_still_tomorrow");
+            int fwd2 = W.id(c, "widget_flipper");
+            int rev2 = W.id(c, "widget_flipper_rev");
+            // 翻页器先藏、再复位到第 0 页。
+            // animateFirstView=false：新树上这次复位不会播动画；
+            // 但它会把 ViewFlipper 的 mFirstTime 清掉，
+            // 于是下一次点按的 0→1 就一定会真的滑起来（第一下也有动画）。
+            if (fwd2 != 0) {
+                v.setViewVisibility(fwd2, 4);
+                v.setInt(fwd2, "setDisplayedChild", 0);
+            }
+            if (rev2 != 0) {
+                v.setViewVisibility(rev2, 4);
+                v.setInt(rev2, "setDisplayedChild", 0);
+            }
             if (pgToday != 0) {
                 v.setViewVisibility(pgToday, tomorrow ? 8 : 0);
             }
             if (pgTomorrow != 0) {
                 v.setViewVisibility(pgTomorrow, tomorrow ? 0 : 8);
-            }
-            int fwd2 = W.id(c, "widget_flipper");
-            int rev2 = W.id(c, "widget_flipper_rev");
-            if (tomorrow) {
-                if (rev2 != 0) {
-                    v.setViewVisibility(rev2, 0);
-                }
-                if (fwd2 != 0) {
-                    v.setViewVisibility(fwd2, 4);
-                }
-            } else {
-                if (fwd2 != 0) {
-                    v.setViewVisibility(fwd2, 0);
-                }
-                if (rev2 != 0) {
-                    v.setViewVisibility(rev2, 4);
-                }
             }
         }
 

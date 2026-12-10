@@ -184,14 +184,15 @@ class _TodayScreenState extends State<TodayScreen> {
             }
             // 高斯模糊过渡：进入页 sigma 12→0，离开页 0→12（anim.value 走向相反），
             // 两页都虚化后交叉淡入淡出，避免两页文字叠在一起发糊。
+            // 注意：这层包裹必须始终存在。早期版本在过渡末尾（sigma < 0.8 时）
+            // 直接返回子节点，导致子树换了父节点类型而被整棵重建，卡片里的
+            // 进度条等「入场动画」会从 0 再播一遍（看起来就是播两次）。
+            // 所以这里固定返回 ImageFiltered，只让 sigma 收到 0。
             return AnimatedBuilder(
               animation: anim,
               child: faded,
               builder: (context, inner) {
                 final sigma = (1 - anim.value) * 12.0;
-                if (sigma < 0.8) {
-                  return inner!;
-                }
                 return ImageFiltered(
                   imageFilter: ImageFilter.blur(
                     sigmaX: sigma,

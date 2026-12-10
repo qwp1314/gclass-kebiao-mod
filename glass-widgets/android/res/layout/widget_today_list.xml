@@ -1,6 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
-<FrameLayout android:id="@+id/widget_list_root" android:background="@drawable/widget_bg_card" android:paddingLeft="14.0dip" android:paddingTop="12.0dip" android:paddingRight="14.0dip" android:paddingBottom="8.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent"
-  xmlns:android="http://schemas.android.com/apk/res/android">
+<?xml version='1.0' encoding='utf-8'?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_list_root" android:background="@drawable/widget_bg_card" android:paddingLeft="14.0dip" android:paddingTop="12.0dip" android:paddingRight="14.0dip" android:paddingBottom="8.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent">
     <FrameLayout android:id="@+id/widget_pages" android:clipChildren="false" android:layout_width="fill_parent" android:layout_height="fill_parent">
         <ViewFlipper android:id="@+id/widget_flipper" android:inAnimation="@anim/w_slide_in_right" android:outAnimation="@anim/w_slide_out_left" android:animateFirstView="false" android:layout_width="fill_parent" android:layout_height="fill_parent">
             <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
@@ -14,7 +13,7 @@
                 </LinearLayout>
                 <LinearLayout android:orientation="vertical" android:id="@+id/row_box" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:layout_weight="1.0">
                     <FrameLayout android:id="@+id/row_slot0" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar0" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title0" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -24,7 +23,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot1" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar1" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title1" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -34,7 +33,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot2" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar2" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title2" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -44,7 +43,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot3" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar3" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title3" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -66,7 +65,7 @@
                 </LinearLayout>
                 <LinearLayout android:orientation="vertical" android:id="@+id/row_box_t" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:layout_weight="1.0">
                     <FrameLayout android:id="@+id/row_slot0_t" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0_t" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0_t" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar0_t" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title0_t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -76,7 +75,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot1_t" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1_t" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1_t" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar1_t" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title1_t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -86,7 +85,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot2_t" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2_t" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2_t" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar2_t" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title2_t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -96,7 +95,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot3_t" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3_t" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3_t" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar3_t" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title3_t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -120,7 +119,7 @@
                 </LinearLayout>
                 <LinearLayout android:orientation="vertical" android:id="@+id/row_box_tr" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:layout_weight="1.0">
                     <FrameLayout android:id="@+id/row_slot0_tr" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0_tr" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0_tr" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar0_tr" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title0_tr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -130,7 +129,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot1_tr" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1_tr" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1_tr" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar1_tr" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title1_tr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -140,7 +139,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot2_tr" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2_tr" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2_tr" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar2_tr" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title2_tr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -150,7 +149,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot3_tr" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3_tr" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3_tr" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar3_tr" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title3_tr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -172,7 +171,7 @@
                 </LinearLayout>
                 <LinearLayout android:orientation="vertical" android:id="@+id/row_box_r" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:layout_weight="1.0">
                     <FrameLayout android:id="@+id/row_slot0_r" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0_r" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0_r" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar0_r" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title0_r" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -182,7 +181,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot1_r" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1_r" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1_r" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar1_r" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title1_r" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -192,7 +191,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot2_r" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2_r" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2_r" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar2_r" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title2_r" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -202,7 +201,7 @@
                         </LinearLayout>
                     </FrameLayout>
                     <FrameLayout android:id="@+id/row_slot3_r" android:layout_width="fill_parent" android:layout_height="46.5dip">
-                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3_r" android:background="@drawable/widget_row_card" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3_r" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
                             <ImageView android:id="@+id/row_bar3_r" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
                             <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
                                 <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title3_r" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
@@ -214,8 +213,112 @@
                 </LinearLayout>
             </LinearLayout>
         </ViewFlipper>
+        <LinearLayout android:id="@+id/page_still_today" android:visibility="gone" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/tv_list_header_s" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="今日课表" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" />
+                <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_mode_toggle_s" android:visibility="invisible" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6.0dip" android:text="今日" android:maxLines="1" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block_s" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
+                <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="今日暂无排课" android:includeFontPadding="false" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:orientation="vertical" android:id="@+id/row_box_s" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:layout_weight="1.0">
+                <FrameLayout android:id="@+id/row_slot0_s" android:layout_width="fill_parent" android:layout_height="46.5dip">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0_s" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <ImageView android:id="@+id/row_bar0_s" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
+                        <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                            <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title0_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
+                            <TextView android:textSize="8.5sp" android:textColor="@color/gc_w_meta" android:ellipsize="end" android:id="@+id/row_meta0_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:maxLines="1" android:includeFontPadding="false" />
+                        </LinearLayout>
+                        <TextView android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/gc_w_time" android:gravity="center_vertical" android:id="@+id/row_time0_s" android:paddingRight="9.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                </FrameLayout>
+                <FrameLayout android:id="@+id/row_slot1_s" android:layout_width="fill_parent" android:layout_height="46.5dip">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1_s" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <ImageView android:id="@+id/row_bar1_s" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
+                        <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                            <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title1_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
+                            <TextView android:textSize="8.5sp" android:textColor="@color/gc_w_meta" android:ellipsize="end" android:id="@+id/row_meta1_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:maxLines="1" android:includeFontPadding="false" />
+                        </LinearLayout>
+                        <TextView android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/gc_w_time" android:gravity="center_vertical" android:id="@+id/row_time1_s" android:paddingRight="9.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                </FrameLayout>
+                <FrameLayout android:id="@+id/row_slot2_s" android:layout_width="fill_parent" android:layout_height="46.5dip">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2_s" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <ImageView android:id="@+id/row_bar2_s" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
+                        <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                            <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title2_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
+                            <TextView android:textSize="8.5sp" android:textColor="@color/gc_w_meta" android:ellipsize="end" android:id="@+id/row_meta2_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:maxLines="1" android:includeFontPadding="false" />
+                        </LinearLayout>
+                        <TextView android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/gc_w_time" android:gravity="center_vertical" android:id="@+id/row_time2_s" android:paddingRight="9.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                </FrameLayout>
+                <FrameLayout android:id="@+id/row_slot3_s" android:layout_width="fill_parent" android:layout_height="46.5dip">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3_s" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <ImageView android:id="@+id/row_bar3_s" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
+                        <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                            <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title3_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
+                            <TextView android:textSize="8.5sp" android:textColor="@color/gc_w_meta" android:ellipsize="end" android:id="@+id/row_meta3_s" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:maxLines="1" android:includeFontPadding="false" />
+                        </LinearLayout>
+                        <TextView android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/gc_w_time" android:gravity="center_vertical" android:id="@+id/row_time3_s" android:paddingRight="9.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/page_still_tomorrow" android:visibility="gone" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <TextView android:textSize="14.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/tv_list_header_st" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="明日课表" android:maxLines="1" android:includeFontPadding="false" android:layout_weight="1.0" />
+                <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_mode_toggle_st" android:visibility="invisible" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6.0dip" android:text="今日" android:maxLines="1" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@+id/tv_list_empty_block_st" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0">
+                <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="明日暂无排课" android:includeFontPadding="false" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
+            </LinearLayout>
+            <LinearLayout android:orientation="vertical" android:id="@+id/row_box_st" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="4.0dip" android:layout_weight="1.0">
+                <FrameLayout android:id="@+id/row_slot0_st" android:layout_width="fill_parent" android:layout_height="46.5dip">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card0_st" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <ImageView android:id="@+id/row_bar0_st" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
+                        <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                            <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title0_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
+                            <TextView android:textSize="8.5sp" android:textColor="@color/gc_w_meta" android:ellipsize="end" android:id="@+id/row_meta0_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:maxLines="1" android:includeFontPadding="false" />
+                        </LinearLayout>
+                        <TextView android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/gc_w_time" android:gravity="center_vertical" android:id="@+id/row_time0_st" android:paddingRight="9.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                </FrameLayout>
+                <FrameLayout android:id="@+id/row_slot1_st" android:layout_width="fill_parent" android:layout_height="46.5dip">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card1_st" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <ImageView android:id="@+id/row_bar1_st" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
+                        <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                            <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title1_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
+                            <TextView android:textSize="8.5sp" android:textColor="@color/gc_w_meta" android:ellipsize="end" android:id="@+id/row_meta1_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:maxLines="1" android:includeFontPadding="false" />
+                        </LinearLayout>
+                        <TextView android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/gc_w_time" android:gravity="center_vertical" android:id="@+id/row_time1_st" android:paddingRight="9.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                </FrameLayout>
+                <FrameLayout android:id="@+id/row_slot2_st" android:layout_width="fill_parent" android:layout_height="46.5dip">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card2_st" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <ImageView android:id="@+id/row_bar2_st" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
+                        <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                            <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title2_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
+                            <TextView android:textSize="8.5sp" android:textColor="@color/gc_w_meta" android:ellipsize="end" android:id="@+id/row_meta2_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:maxLines="1" android:includeFontPadding="false" />
+                        </LinearLayout>
+                        <TextView android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/gc_w_time" android:gravity="center_vertical" android:id="@+id/row_time2_st" android:paddingRight="9.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                </FrameLayout>
+                <FrameLayout android:id="@+id/row_slot3_st" android:layout_width="fill_parent" android:layout_height="46.5dip">
+                    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@+id/row_card3_st" android:background="@drawable/widget_row_card" android:padding="0.0dip" android:layout_width="fill_parent" android:layout_height="41.5dip" android:layout_marginTop="2.5dip" android:layout_marginBottom="2.5dip">
+                        <ImageView android:id="@+id/row_bar3_st" android:background="@drawable/widget_bar_blue" android:layout_width="3.5dip" android:layout_height="fill_parent" android:layout_marginLeft="8.0dip" android:layout_marginTop="8.0dip" android:layout_marginBottom="8.0dip" />
+                        <LinearLayout android:orientation="vertical" android:paddingLeft="8.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                            <TextView android:textSize="11.5sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:ellipsize="end" android:id="@+id/row_title3_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxLines="1" android:includeFontPadding="false" />
+                            <TextView android:textSize="8.5sp" android:textColor="@color/gc_w_meta" android:ellipsize="end" android:id="@+id/row_meta3_st" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:maxLines="1" android:includeFontPadding="false" />
+                        </LinearLayout>
+                        <TextView android:textSize="12.5sp" android:textStyle="bold" android:textColor="@color/gc_w_time" android:gravity="center_vertical" android:id="@+id/row_time3_st" android:paddingRight="9.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:maxLines="1" android:includeFontPadding="false" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
+        </LinearLayout>
     </FrameLayout>
-    <ViewFlipper android:id="@+id/widget_toggle_flip" android:inAnimation="@anim/w_dot_in" android:outAnimation="@anim/w_dot_out" android:animateFirstView="false" android:layout_gravity="top|right" android:layout_width="wrap_content" android:layout_height="22.0dip">
+    <ViewFlipper android:id="@+id/widget_toggle_flip" android:inAnimation="@anim/w_dot_in" android:outAnimation="@anim/w_dot_out" android:animateFirstView="true" android:layout_gravity="top|right" android:layout_width="wrap_content" android:layout_height="22.0dip">
         <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_toggle_m" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="今日" android:maxLines="1" android:includeFontPadding="false" />
         <TextView android:textSize="10.0sp" android:textColor="@color/gc_w_accent" android:gravity="center" android:id="@+id/widget_toggle_t" android:background="@drawable/widget_toggle_bg" android:paddingLeft="9.0dip" android:paddingTop="3.0dip" android:paddingRight="9.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="明日" android:maxLines="1" android:includeFontPadding="false" />
     </ViewFlipper>

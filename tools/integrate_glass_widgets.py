@@ -63,6 +63,8 @@ def main() -> int:
         ("layout", res / "layout"),
         ("drawable", res / "drawable"),
         ("drawable-night", res / "drawable-night"),
+        ("drawable-xxhdpi", res / "drawable-xxhdpi"),
+        ("drawable-night-xxhdpi", res / "drawable-night-xxhdpi"),
         ("anim", res / "anim"),
         ("interpolator", res / "interpolator"),
         ("values", res / "values"),
@@ -70,8 +72,34 @@ def main() -> int:
         ("xml", res / "xml"),
     ):
         target.mkdir(parents=True, exist_ok=True)
-        for f in (PATCH / "res" / sub).glob("*.xml"):
-            shutil.copy2(f, target / f.name)
+        src = PATCH / "res" / sub
+        if src.exists():
+            for f in sorted(src.iterdir()):
+                if f.is_file() and f.suffix in (".xml", ".png"):
+                    shutil.copy2(f, target / f.name)
+
+    # 2.1 squircle 背景改成了 xxhdpi 的 9-patch，
+    #     要把早先集成进 app 的同名 xml 副本删掉，否则同资源两份不同限定符会打架
+    replaced = set()
+    for dens in ("drawable-xxhdpi", "drawable-night-xxhdpi"):
+        d = PATCH / "res" / dens
+        if d.exists():
+            for f in d.iterdir():
+                if f.name.endswith(".9.png"):
+                    replaced.add(f.name[:-len(".9.png")])
+    for out_sub in ("drawable", "drawable-night", "drawable-xxhdpi", "drawable-night-xxhdpi"):
+        d = res / out_sub
+        if not d.exists():
+            continue
+        for f in d.iterdir():
+            stem = f.name
+            for suffix in (".9.png", ".xml", ".png"):
+                if stem.endswith(suffix):
+                    stem = stem[: -len(suffix)]
+                    break
+            if stem in replaced and not (PATCH / "res" / out_sub / f.name).exists():
+                f.unlink()
+                print("removed stale", f.name, "from", out_sub)
 
     # 3. 清单
     man = APPM / "AndroidManifest.xml"
