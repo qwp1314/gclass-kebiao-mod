@@ -10,40 +10,53 @@ import android.content.Intent;
 public class ModeReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent intent) {
-        boolean tomorrow = W.tomorrowView(c);
+        final boolean tomorrow = W.tomorrowView(c);
+        // 只改「当前看哪一栏」这一个标记，不碰 widget_view_seq（那个会触发整卡重建）。
         W.prefs(c).edit()
                 .putString("widget_view", tomorrow ? "today" : "tomorrow")
-                .putInt("widget_view_seq", W.prefs(c).getInt("widget_view_seq", 0) + 1)
                 .commit();
-        // 小卡跟着换内容；大卡这一下只发轻量帧（切页 + 按钮文字），
-        // 不重绑列表适配器，避免切页时列表自己挪半行再回位。
+
+        // 小卡是另一张 widget，跟大卡无关，照旧刷新。
         Tick.refreshSmall(c);
-        AppWidgetManager mgr = AppWidgetManager.getInstance(c);
+
+        final AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
-        if (big != null) {
-            for (int id : big) {
-                android.widget.RemoteViews v = BigProvider.buildSwap(c, !tomorrow);
-                if (v != null) {
-                    mgr.updateAppWidget(id, v);
-                }
+        if (big == null || big.length == 0) {
+            return;
+        }
+
+        // 第一帧：起卷轴。局部增量更新，不重绑适配器、不整卡替换，
+        // 列表还在原树上，滚动位置不会归零。
+        for (int id : big) {
+            android.widget.RemoteViews v = BigProvider.buildSwitchStart(c, !tomorrow);
+            if (v != null) {
+                applyPartial(mgr, id, v);
             }
         }
 
-        // 点按那一帧带滑动指令，必须在动画播完后补一帧静态帧，
-        // 否则桌面会一直缓存「带指令」的那份，回桌面就重播（大卡和按钮都会）。
-        // 这里不能只靠闹钟：系统常把精确闹钟降级成不精确，迟迟不到就等于没补。
-        // 用 goAsync 逮住广播的生命周期，自己等动画播完再补一帧。
+        // 420ms 卷轴播完后再补一帧静态帧（收起翻页器、露出带列表的静态页）。
+        // 不能只靠闹钟：系统常把精确闹钟降级成不精确，迟迟不到就等于没补。
         final PendingResult pr = goAsync();
         final Context app = c.getApplicationContext();
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    Thread.sleep(520L);
+                    Thread.sleep(470L);
                 } catch (InterruptedException ignored) {
                 }
                 try {
-                    Tick.playRefresh(app);
+                    AppWidgetManager m2 = AppWidgetManager.getInstance(app);
+                    int[] ids = m2.getAppWidgetIds(new ComponentName(app, BigProvider.class));
+                    if (ids != null) {
+                        for (int id : ids) {
+                            android.widget.RemoteViews v =
+                                    BigProvider.buildPartial(app, !tomorrow);
+                            if (v != null) {
+                                applyPartial(m2, id, v);
+                            }
+                        }
+                    }
                 } catch (Throwable ignored) {
                 }
                 try {
@@ -52,5 +65,22 @@ public class ModeReceiver extends BroadcastReceiver {
                 }
             }
         }).start();
+    }
+
+    /**
+     * 优先走局部增量更新：宿主把指令直接打在已经膨胀好的视图树上，
+     * 集合视图（ListView）不重建，用户滑到的位置能保住。
+     * 个别桌面不支持增量更新时退回整卡更新（这一下滚动位置会丢）。
+     */
+    private static void applyPartial(AppWidgetManager mgr, int widgetId,
+            android.widget.RemoteViews v) {
+        try {
+            mgr.partiallyUpdateAppWidget(widgetId, v);
+        } catch (Throwable t) {
+            try {
+                mgr.updateAppWidget(widgetId, v);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 }
