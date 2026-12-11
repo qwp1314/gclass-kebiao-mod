@@ -136,13 +136,6 @@ public class BigProvider extends AppWidgetProvider {
     }
 
 
-    /**
-     * 两个翻页器，各含同一页的两份。
-     *
-     * 静止刷新走整卡重建 —— ViewFlipper 膨胀后自然停在 child0，不设页号就绝不播动画；
-     * 点按时额外发一条 setDisplayedChild(1)，新页从右侧滑入，正好播一次。
-     * 这是最普通的小组件切页做法：不叠层、不需要底板、不碰任何反射方法。
-     */
     private static final String FLIP_M = "widget_flip_m";
     private static final String FLIP_T = "widget_flip_t";
 
@@ -161,27 +154,44 @@ public class BigProvider extends AppWidgetProvider {
         return System.currentTimeMillis() < sAnimUntil;
     }
 
+    /**
+     * 点按那一帧：对「当前可见的那个 flipper」走一格。
+     *
+     * flip_m 的第 0 页是今日、第 1 页是明日，动画是「新页右入 / 旧页左出」；
+     * flip_t 的第 0 页是明日、第 1 页是今日，动画是「新页左入 / 旧页右出」。
+     * 两页各跑 220ms 同一条曲线，所以旧页滑出和新页滑入同时发生 ——
+     * 这就是 App 内 PageView 的观感，不需要任何底板或叠层。
+     */
     private static void playFlip(RemoteViews v, Context c, boolean tomorrow) {
-        int fi = W.id(c, tomorrow ? FLIP_T : FLIP_M);
-        int oi = W.id(c, tomorrow ? FLIP_M : FLIP_T);
-        if (oi != 0) {
-            v.setViewVisibility(oi, 8);
+        int fwd = W.id(c, FLIP_M);
+        int rev = W.id(c, FLIP_T);
+        int on = tomorrow ? fwd : rev;
+        int off = tomorrow ? rev : fwd;
+        if (off != 0) {
+            // 另一个 flipper 收回第 0 页再藏起来：它此刻不可见，摆位不会露出动画
+            v.setInt(off, "setDisplayedChild", 0);
+            v.setViewVisibility(off, 8);
         }
-        if (fi != 0) {
-            v.setViewVisibility(fi, 0);
-            v.setInt(fi, "setDisplayedChild", 1);
+        if (on != 0) {
+            v.setViewVisibility(on, 0);
+            v.setInt(on, "setDisplayedChild", 1);
         }
     }
 
+    /**
+     * 静止摆位：可见的那个 flipper 必须停在「第 0 页 = 当天」，
+     * 这样下一次点按走一格，旧页正好是当前这一页。
+     */
     private static void stillFlip(RemoteViews v, Context c, boolean tomorrow) {
-        int fm = W.id(c, FLIP_M);
-        int ft = W.id(c, FLIP_T);
-        // 只摆显隐、不碰页号：重建后的 child0 就是静止页
-        if (fm != 0) {
-            v.setViewVisibility(fm, tomorrow ? 8 : 0);
+        int fwd = W.id(c, FLIP_M);
+        int rev = W.id(c, FLIP_T);
+        if (fwd != 0) {
+            v.setInt(fwd, "setDisplayedChild", 0);
+            v.setViewVisibility(fwd, tomorrow ? 8 : 0);
         }
-        if (ft != 0) {
-            v.setViewVisibility(ft, tomorrow ? 0 : 8);
+        if (rev != 0) {
+            v.setInt(rev, "setDisplayedChild", 0);
+            v.setViewVisibility(rev, tomorrow ? 0 : 8);
         }
     }
 
@@ -224,6 +234,13 @@ public class BigProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * 两个 flipper，内容交错：flip_m 是「今日|明日」，flip_t 是「明日|今日」。
+     *
+     * 静止刷新走整卡重建，两个 flipper 都回到第 0 页、只留当天那个可见 ——
+     * 不设页号就绝不播动画，所以「切完又重播」不会再出现。
+     * 点按那一帧只对可见的那个走一格：旧页滑出、新页滑入同时进行，一按一播。
+     */
     static RemoteViews buildInner(Context c, int widgetId, boolean playPass, boolean forceStill) {
         int seq = W.prefs(c).getInt("widget_view_seq", 0);
         int rendered = W.prefs(c).getInt("widget_view_rendered", -1);
@@ -242,10 +259,11 @@ public class BigProvider extends AppWidgetProvider {
 
         // 八页全部写最新内容：正向两块画布是「今日|明日」，反向两块是「明日|今日」。
         // 四页：今日两份、明日两份（第二份专供点按那一下的滑入）
+        // 两个 flipper 的两页必须交错，否则「今日→明日」时旧页还是今日
         fillPage(v, c, widgetId, false, "_m1");
-        fillPage(v, c, widgetId, false, "_m2");
+        fillPage(v, c, widgetId, true, "_m2");
         fillPage(v, c, widgetId, true, "_t1");
-        fillPage(v, c, widgetId, true, "_t2");
+        fillPage(v, c, widgetId, false, "_t2");
 
         labelButton(v, c);
         if (animate) {

@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+    App 内 PageView 切页的等价物：两页各走 220ms、同一条 easeOutCubic 曲线，
+    旧页滑出与新页滑入全程同步，所以看起来是整块画布一起平移。
+    时长必须四条一致，差 1ms 都会看到「先走一页、另一页滞后」。
+-->
 <set xmlns:android="http://schemas.android.com/apk/res/android">
-    <translate android:fromXDelta="0" android:toXDelta="-100%p" android:duration="420" android:interpolator="@interpolator/w_silk_page" />
+    <translate android:fromXDelta="0" android:toXDelta="-100%p" android:duration="220" android:interpolator="@interpolator/w_silk_page" />
 </set>

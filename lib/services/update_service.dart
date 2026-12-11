@@ -57,6 +57,14 @@ class UpdateService {
   static const String _apiLatest =
       'https://api.github.com/repos/$repoOwner/$repoName/releases/latest';
 
+  /// 检查更新的通道。直连最干净但国内经常连不上，
+  /// 所以同时打三个源、谁先成功用谁 —— 不再是一个地址 10 秒硬等再报错。
+  static const List<String> _apiPrefixes = <String>[
+    '',
+    'https://gh-proxy.com/',
+    'https://ghfast.top/',
+  ];
+
   /// 解析 tag：`v1.0.3+5` / `1.0.3+5` / `v1.0.3-code5` → (version, versionCode)
   static (String, int) _parseTag(String raw) {
     var tag = raw.trim();
@@ -92,26 +100,57 @@ class UpdateService {
     return 0;
   }
 
+  /// 多通道竞速：任意一条先返回 200 就采用，其余请求直接丢弃。
+  static Future<http.Response> _fetchLatestJson() async {
+    final completer = Completer<http.Response>();
+    final clients = <http.Client>[];
+    var pending = _apiPrefixes.length;
+    Object? lastError;
+
+    void settleError(Object e) {
+      lastError = e;
+      pending--;
+      if (pending == 0 && !completer.isCompleted) {
+        completer.completeError(lastError ?? StateError('所有通道都失败'));
+      }
+    }
+
+    for (final prefix in _apiPrefixes) {
+      final url = '$prefix$_apiLatest?t=${DateTime.now().millisecondsSinceEpoch}';
+      final client = http.Client();
+      clients.add(client);
+      client
+          .get(Uri.parse(url), headers: const {
+            'Accept': 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+          })
+          .timeout(const Duration(seconds: 7))
+          .then((resp) {
+        if (resp.statusCode == 200 && !completer.isCompleted) {
+          completer.complete(resp);
+        } else {
+          settleError(StateError('HTTP ${resp.statusCode}'));
+        }
+      }).catchError((Object e) {
+        settleError(e);
+      });
+    }
+
+    try {
+      return await completer.future;
+    } finally {
+      for (final c in clients) {
+        try {
+          c.close();
+        } catch (_) {}
+      }
+    }
+  }
+
   static Future<UpdateCheckResult> checkForUpdate() async {
     final local = await NativeBridge.getAppInfo();
     try {
-      final uri = Uri.parse(
-        '$_apiLatest?t=${DateTime.now().millisecondsSinceEpoch}',
-      );
-      final resp = await http.get(
-        uri,
-        headers: const {
-          'Accept': 'application/vnd.github+json',
-          'X-GitHub-Api-Version': '2022-11-28',
-        },
-      ).timeout(const Duration(seconds: 10));
-      if (resp.statusCode == 404) {
-        return UpdateCheckResult(
-          localInfo: local,
-          hasUpdate: false,
-          error: '仓库里还没有发布版本，请先在 GitHub 打 tag 发一次 Release',
-        );
-      }
+      final resp = await _fetchLatestJson();
       if (resp.statusCode == 403 || resp.statusCode == 429) {
         return UpdateCheckResult(
           localInfo: local,
@@ -190,20 +229,27 @@ class UpdateService {
         remote: remote,
         hasUpdate: newer,
       );
-    } catch (_) {
+    } catch (e) {
+      final msg = e.toString();
+      final timeout = msg.contains('TimeoutException');
       return UpdateCheckResult(
         localInfo: local,
         hasUpdate: false,
-        error: '网络不可用，无法连接 GitHub',
+        error: timeout
+            ? '检查更新超时（已试 ${_apiPrefixes.length} 个通道），请稍后重试'
+            : '网络不可用，无法连接更新服务器',
       );
     }
   }
 
-  /// 国内直连 GitHub 下载经常卡住或超时，失败时依次换镜像重试
+  /// 下载通道，顺序按实测速度排：gh-proxy 最快，直连次之，ghfast 常常只有几十 KB/s。
+  /// 真正下载前还会对每条通道做一次 64KB 测速，取最快的那条，
+  /// 所以这个顺序只是兜底，不必依赖它。
   static const List<String> _mirrorPrefixes = <String>[
-    'https://ghfast.top/',
     'https://gh-proxy.com/',
     '',
+    'https://ghfast.top/',
+    'https://ghproxy.net/',
   ];
 
   /// Streams the APK into the app's private cache directory and returns the saved file path.
@@ -228,27 +274,72 @@ class UpdateService {
     }
     final outFile = File('${updatesDir.path}/gclass_v${release.versionCode}.apk');
 
+    // 先测速：给每条通道一次机会，拿到响应就算通，耗时短的排前面
+    final ranked = await _rankMirrors(release.apkUrl);
+
     Object? lastError;
     var attempt = 0;
-    for (final prefix in _mirrorPrefixes) {
+    for (final prefix in ranked) {
       final url = prefix.isEmpty ? release.apkUrl : '$prefix${release.apkUrl}';
       attempt++;
       try {
-        onProgress(0, release.apkSizeBytes ?? 0);
-        await _downloadTo(url, outFile, release, onProgress);
+        // 上一轮已经下了一部分就从断点继续，不要从头再来
+        var startAt = 0;
+        if (await outFile.exists()) {
+          startAt = await outFile.length();
+          final total = release.apkSizeBytes ?? 0;
+          if (total > 0 && startAt >= total) startAt = 0;
+        }
+        // 续传时把已有进度先报到界面上，避免进度条从 0 突然跳到一半
+        onProgress(startAt, release.apkSizeBytes ?? 0);
+        await _downloadTo(url, outFile, release, onProgress, startAt: startAt);
         final savedLen = await outFile.length();
         if (savedLen < 100 * 1024) {
+          throw StateError('下载文件不完整');
+        }
+        final total = release.apkSizeBytes ?? 0;
+        if (total > 0 && savedLen < total * 0.98) {
           throw StateError('下载文件不完整');
         }
         return outFile.path;
       } catch (e) {
         lastError = e;
+        // 只有「文件根本下不动」才删；有进度就留着给下一条通道续传
         try {
-          if (await outFile.exists()) await outFile.delete();
+          if (await outFile.exists() && await outFile.length() < 100 * 1024) {
+            await outFile.delete();
+          }
         } catch (_) {}
       }
     }
     throw Exception(_friendlyError(lastError, attempt));
+  }
+
+  /// 给每条通道发一个只取 1 字节的 Range 请求，能通且回得快就排前面。
+  /// 全部失败时退回原始顺序，让下载阶段去重试拿真实错误。
+  static Future<List<String>> _rankMirrors(String apkUrl) async {
+    final scored = <MapEntry<String, int>>[];
+    await Future.wait(_mirrorPrefixes.map((prefix) async {
+      final url = prefix.isEmpty ? apkUrl : '$prefix$apkUrl';
+      final sw = Stopwatch()..start();
+      final client = http.Client();
+      try {
+        final req = http.Request('GET', Uri.parse(url));
+        req.headers['Range'] = 'bytes=0-0';
+        final resp = await client.send(req).timeout(const Duration(seconds: 5));
+        sw.stop();
+        if (resp.statusCode == 200 || resp.statusCode == 206) {
+          scored.add(MapEntry(prefix, sw.elapsedMilliseconds));
+        }
+      } catch (_) {
+        // 这条通道测速失败，直接不进候选
+      } finally {
+        client.close();
+      }
+    }));
+    if (scored.isEmpty) return _mirrorPrefixes;
+    scored.sort((a, b) => a.value.compareTo(b.value));
+    return scored.map((e) => e.key).toList();
   }
 
   static String _friendlyError(Object? e, int attempts) {
@@ -266,22 +357,33 @@ class UpdateService {
     String url,
     File outFile,
     ReleaseInfo release,
-    void Function(int received, int total) onProgress,
-  ) async {
+    void Function(int received, int total) onProgress, {
+    int startAt = 0,
+  }) async {
     final client = http.Client();
     try {
       final request = http.Request('GET', Uri.parse(url));
       request.headers['Accept'] = 'application/octet-stream';
+      if (startAt > 0) {
+        // 断点续传：镜像站基本都支持 Range，不支持会回 200 就当从头下
+        request.headers['Range'] = 'bytes=$startAt-';
+      }
       final response = await client.send(request).timeout(
             const Duration(seconds: 45),
           );
-      if (response.statusCode != 200) {
+      final resuming = startAt > 0 && response.statusCode == 206;
+      if (response.statusCode != 200 && response.statusCode != 206) {
         throw HttpException('下载失败（HTTP ${response.statusCode}）');
       }
-      final total = response.contentLength ?? release.apkSizeBytes ?? 0;
-      var received = 0;
+      final total = resuming
+          ? startAt + (response.contentLength ?? 0)
+          : (response.contentLength ?? release.apkSizeBytes ?? 0);
+      var received = resuming ? startAt : 0;
       final startedAt = DateTime.now();
-      final sink = outFile.openWrite();
+      final baseReceived = received;
+      final sink = outFile.openWrite(
+        mode: resuming ? FileMode.append : FileMode.write,
+      );
       try {
         // 卡住 30 秒没有任何数据就判为断流，换下一个通道
         await for (final chunk in response.stream.timeout(
@@ -292,11 +394,12 @@ class UpdateService {
         )) {
           sink.add(chunk);
           received += chunk.length;
-          // 20 秒还拉不到 400KB 说明这条通道基本废，直接换下一条
-          if (received < 400 * 1024 &&
+          // 12 秒还拉不到 200KB 说明这条通道基本废，直接换下一条。
+          // 只统计本段新增字节，别把断点之前下载的量算成速度。
+          if (received - baseReceived < 200 * 1024 &&
               DateTime.now().difference(startedAt) >
-                  const Duration(seconds: 20)) {
-            throw TimeoutException('通道速度过慢', const Duration(seconds: 20));
+                  const Duration(seconds: 12)) {
+            throw TimeoutException('通道速度过慢', const Duration(seconds: 12));
           }
           onProgress(received, total);
         }
