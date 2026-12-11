@@ -87,7 +87,7 @@ final class Tick {
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
         if (big != null) {
             for (int id : big) {
-                android.widget.RemoteViews v = BigProvider.buildSwap(c, W.tomorrowView(c));
+                android.widget.RemoteViews v = BigProvider.buildStill(c, id);
                 if (v != null) {
                     mgr.updateAppWidget(id, v);
                 }
@@ -125,7 +125,8 @@ final class Tick {
                 }
             }
         }
-        if (big != null) {
+        // 卷轴正在播的时候不要整卡刷新，否则动画会被定格成静态帧。
+        if (big != null && !BigProvider.inAnim()) {
             for (int id : big) {
                 android.widget.RemoteViews v = BigProvider.build(c, id);
                 if (v != null) {

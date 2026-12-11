@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    大卡切页专用缓动：两页同时平移时用。
+
+    原来四个滑动动画共用 w_silk(0.16, 1.0, 0.3, 1.0)，曲线前段太陡：
+    420ms 里第一个时间片就走完 40%，肉眼看到的是「一下跳过去」，
+    看不出旧页滑出、新页滑入。
+
+    换成 (0.215, 0.61, 0.355, 1.0)：起步平缓、中段匀速、尾巴轻收，
+    时长仍是 420ms，两页共用同一条曲线，接缝处速度一致。
+
+    注意：按钮缩放的 w_dot_in 继续用 w_silk，不受这里影响。
+-->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.215"
+    android:controlY1="0.61"
+    android:controlX2="0.355"
+    android:controlY2="1.0" />

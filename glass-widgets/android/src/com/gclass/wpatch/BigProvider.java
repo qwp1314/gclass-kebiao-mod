@@ -74,7 +74,7 @@ public class BigProvider extends AppWidgetProvider {
     }
 
     static void notifyLists(Context c, AppWidgetManager mgr, int widgetId) {
-        String[] lists = {"widget_list", "widget_list_t", "widget_list_tr", "widget_list_r"};
+        String[] lists = {"widget_list_m1", "widget_list_m2", "widget_list_t1", "widget_list_t2"};
         for (String name : lists) {
             int listId = W.id(c, name);
             if (listId != 0) {
@@ -89,7 +89,20 @@ public class BigProvider extends AppWidgetProvider {
 
     static RemoteViews build(Context c, int widgetId, boolean playPass) {
         try {
-            return buildInner(c, widgetId, playPass);
+            return buildInner(c, widgetId, playPass, false);
+        } catch (Throwable t) {
+            return fault(c, t);
+        }
+    }
+
+    /**
+     * 静止整卡：强制走静止分支，一定不带动画。
+     * 必须是完整整卡（含八个 setRemoteAdapter），
+     * 只发可见性指令的「轻量帧」在整卡替换后会让列表变空。
+     */
+    static RemoteViews buildStill(Context c, int widgetId) {
+        try {
+            return buildInner(c, widgetId, false, true);
         } catch (Throwable t) {
             return fault(c, t);
         }
@@ -124,17 +137,81 @@ public class BigProvider extends AppWidgetProvider {
 
 
     /**
-     * 只做「显隐 + 翻页 + 按钮文字」的轻量帧，不含 setRemoteAdapter。
-     * 每次整卡 build 都会重新绑一次列表适配器，列表在重绑时自己会挪半行再回位，
-     * 看起来就是切换时跳一下。切页这两帧只动显隐，适配器保持不动，就不会跳。
+     * 两个翻页器，各含同一页的两份。
+     *
+     * 静止刷新走整卡重建 —— ViewFlipper 膨胀后自然停在 child0，不设页号就绝不播动画；
+     * 点按时额外发一条 setDisplayedChild(1)，新页从右侧滑入，正好播一次。
+     * 这是最普通的小组件切页做法：不叠层、不需要底板、不碰任何反射方法。
      */
-    static RemoteViews buildSwap(Context c, boolean tomorrow) {
-        int layout = W.layoutId(c, "widget_today_list");
-        if (layout == 0) {
-            return null;
-        }
-        RemoteViews v = new RemoteViews(c.getPackageName(), layout);
+    private static final String FLIP_M = "widget_flip_m";
+    private static final String FLIP_T = "widget_flip_t";
 
+    /**
+     * 动画窗口：这 620ms 内的整卡刷新全部跳过。
+     * 分钟心跳、同步回来的数据都可能正好砸在卷轴播到一半的时候，
+     * 那样会把动画直接定格成静态帧。
+     */
+    private static volatile long sAnimUntil = 0L;
+
+    static void markAnim() {
+        sAnimUntil = System.currentTimeMillis() + 620L;
+    }
+
+    static boolean inAnim() {
+        return System.currentTimeMillis() < sAnimUntil;
+    }
+
+    private static void playFlip(RemoteViews v, Context c, boolean tomorrow) {
+        int fi = W.id(c, tomorrow ? FLIP_T : FLIP_M);
+        int oi = W.id(c, tomorrow ? FLIP_M : FLIP_T);
+        if (oi != 0) {
+            v.setViewVisibility(oi, 8);
+        }
+        if (fi != 0) {
+            v.setViewVisibility(fi, 0);
+            v.setInt(fi, "setDisplayedChild", 1);
+        }
+    }
+
+    private static void stillFlip(RemoteViews v, Context c, boolean tomorrow) {
+        int fm = W.id(c, FLIP_M);
+        int ft = W.id(c, FLIP_T);
+        // 只摆显隐、不碰页号：重建后的 child0 就是静止页
+        if (fm != 0) {
+            v.setViewVisibility(fm, tomorrow ? 8 : 0);
+        }
+        if (ft != 0) {
+            v.setViewVisibility(ft, tomorrow ? 0 : 8);
+        }
+    }
+
+    /** 两页按钮各写各的栏名；收尾帧和播放帧都用它，绝不写 setDisplayedChild */
+    private static void labelButton(RemoteViews v, Context c) {
+        int togM = W.id(c, "widget_toggle_m");
+        int togT = W.id(c, "widget_toggle_t");
+        if (togM != 0) {
+            v.setTextViewText(togM, "今日");
+        }
+        if (togT != 0) {
+            v.setTextViewText(togT, "明日");
+        }
+    }
+
+    /**
+     * 静止摆位按钮：藏 → 设页号 → 显示。
+     * 按钮是个 ViewFlipper，页号只能靠 setDisplayedChild 摆（直接改子页可见性会两页叠字），
+     * 所以把这条指令压在不可见状态下发，可见之后什么都不发，缩放不会重播。
+     */
+    private static void stillButton(RemoteViews v, Context c, boolean tomorrow) {
+        int flip = W.id(c, "widget_toggle_flip");
+        if (flip != 0) {
+            v.setViewVisibility(flip, 8);
+            v.setInt(flip, "setDisplayedChild", tomorrow ? 1 : 0);
+            v.setViewVisibility(flip, 0);
+        }
+    }
+
+    private static void bindToggle(RemoteViews v, Context c) {
         int flip = W.id(c, "widget_toggle_flip");
         int hit = W.id(c, "widget_toggle_hit");
         int touch = hit != 0 ? hit : flip;
@@ -145,194 +222,13 @@ public class BigProvider extends AppWidgetProvider {
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             v.setOnClickPendingIntent(touch, tp);
         }
-
-        int pgToday = W.id(c, "page_still_today");
-        int pgTomorrow = W.id(c, "page_still_tomorrow");
-        int fwd = W.id(c, "widget_flipper");
-        int rev = W.id(c, "widget_flipper_rev");
-        int togM = W.id(c, "widget_toggle_m");
-        int togT = W.id(c, "widget_toggle_t");
-
-        boolean animate = W.prefs(c).getInt("widget_view_seq", 0)
-                != W.prefs(c).getInt("widget_view_rendered", -1);
-        if (animate) {
-            W.prefs(c).edit().putInt("widget_view_rendered",
-                    W.prefs(c).getInt("widget_view_seq", 0)).commit();
-            if (togM != 0) {
-                v.setTextViewText(togM, "今日");
-            }
-            if (togT != 0) {
-                v.setTextViewText(togT, "明日");
-            }
-            if (flip != 0) {
-                v.setInt(flip, "setDisplayedChild", tomorrow ? 1 : 0);
-            }
-            if (pgToday != 0) {
-                v.setViewVisibility(pgToday, 4);
-            }
-            if (pgTomorrow != 0) {
-                v.setViewVisibility(pgTomorrow, 4);
-            }
-            if (tomorrow) {
-                if (rev != 0) {
-                    v.setViewVisibility(rev, 4);
-                    v.setInt(rev, "setDisplayedChild", 0);
-                }
-                if (fwd != 0) {
-                    v.setViewVisibility(fwd, 0);
-                    v.setInt(fwd, "setDisplayedChild", 1);
-                }
-            } else {
-                if (fwd != 0) {
-                    v.setViewVisibility(fwd, 4);
-                    v.setInt(fwd, "setDisplayedChild", 0);
-                }
-                if (rev != 0) {
-                    v.setViewVisibility(rev, 0);
-                    v.setInt(rev, "setDisplayedChild", 1);
-                }
-            }
-        } else {
-            String label = tomorrow ? "明日" : "今日";
-            if (togM != 0) {
-                v.setTextViewText(togM, label);
-            }
-            if (togT != 0) {
-                v.setTextViewText(togT, label);
-            }
-            if (fwd != 0) {
-                v.setViewVisibility(fwd, 4);
-                v.setInt(fwd, "setDisplayedChild", 0);
-            }
-            if (rev != 0) {
-                v.setViewVisibility(rev, 4);
-                v.setInt(rev, "setDisplayedChild", 0);
-            }
-            if (pgToday != 0) {
-                v.setViewVisibility(pgToday, tomorrow ? 8 : 0);
-            }
-            if (pgTomorrow != 0) {
-                v.setViewVisibility(pgTomorrow, tomorrow ? 0 : 8);
-            }
-        }
-        return v;
     }
 
-    /**
-     * 切页专用的「局部增量帧」：只改两页显隐 + 按钮文字，
-     * 不含 setRemoteAdapter、不含 setDisplayedChild、不含列表数据。
-     * 配合 {@link AppWidgetManager#partiallyUpdateAppWidget} 使用 —— 宿主把这几条
-     * 指令直接打在已经膨胀好的视图树上，集合视图不会被重建，
-     * 用户滑到的位置就能保住（整卡 updateAppWidget 会重建列表并回到顶部）。
-     */
-    // 播放帧：旧页先露出来（滑出才看得见），新页先清干净（滑入从零开始），
-    // 最后让翻页器显示并切到第 1 页。翻页器的 mWhichChild 一直停在 1，
-    // 用同一个值重设时 ViewFlipper 照样走一段 in/out 动画 —— 正好是卷轴那一下。
-    private static void playPage(RemoteViews v, Context c, String flipper,
-                                 String p0, String p1) {
-        int f = W.id(c, flipper);
-        int a = W.id(c, p0);
-        int b = W.id(c, p1);
-        if (a != 0) {
-            v.setViewVisibility(a, 0);
-        }
-        if (b != 0) {
-            v.setViewVisibility(b, 8);
-        }
-        if (f != 0) {
-            v.setViewVisibility(f, 0);
-            v.setInt(f, "setDisplayedChild", 1);
-        }
-    }
-
-    // 静止帧：只摆可见性，绝不下 setDisplayedChild，所以永远不播动画。
-    private static void stillPage(RemoteViews v, Context c, String flipper,
-                                  String p0, String p1, boolean second) {
-        int f = W.id(c, flipper);
-        int a = W.id(c, p0);
-        int b = W.id(c, p1);
-        if (a != 0) {
-            v.setViewVisibility(a, second ? 8 : 0);
-        }
-        if (b != 0) {
-            v.setViewVisibility(b, second ? 0 : 8);
-        }
-        if (f != 0) {
-            v.setViewVisibility(f, 0);
-        }
-    }
-
-    static RemoteViews buildPartial(Context c, boolean tomorrow) {
-        int layout = W.layoutId(c, "widget_today_list");
-        if (layout == 0) {
-            return null;
-        }
-        RemoteViews v = new RemoteViews(c.getPackageName(), layout);
-
-        // 收尾帧只管一件事：把反向翻页器收起来。
-        // 正向翻页器就停在动画刚落定的那一页上，这里一个指令都不许再碰它 ——
-        // 一旦再下 setDisplayedChild，哪怕值没变，ViewFlipper 也会再播一段，
-        // 用户看到的就是「切到了之后又重播一次」。
-        int rev = W.id(c, "widget_flipper_rev");
-        if (rev != 0) {
-            v.setViewVisibility(rev, 8);
-        }
-
-        // 按钮同理：收尾帧不碰它的 setDisplayedChild，否则「缩成点→放大」会重播。
-        int togM = W.id(c, "widget_toggle_m");
-        int togT = W.id(c, "widget_toggle_t");
-        if (togM != 0) {
-            v.setTextViewText(togM, "今日");
-        }
-        if (togT != 0) {
-            v.setTextViewText(togT, "明日");
-        }
-        return v;
-    }
-
-    static RemoteViews buildSwitchStart(Context c, boolean tomorrow) {
-        int layout = W.layoutId(c, "widget_today_list");
-        if (layout == 0) {
-            return null;
-        }
-        RemoteViews v = new RemoteViews(c.getPackageName(), layout);
-
-        int fwd = W.id(c, "widget_flipper");
-        int rev = W.id(c, "widget_flipper_rev");
-        // 正/反两个翻页器各管一个方向：今日→明日走正向，明日→今日走反向。
-        // 播放前先把另一个藏掉，避免它压在卷轴上面。
-        if (tomorrow) {
-            if (rev != 0) {
-                v.setViewVisibility(rev, 8);
-            }
-            playPage(v, c, "widget_flipper", "page_fwd_0", "page_fwd_1");
-        } else {
-            if (fwd != 0) {
-                v.setViewVisibility(fwd, 8);
-            }
-            playPage(v, c, "widget_flipper_rev", "page_rev_0", "page_rev_1");
-        }
-
-        // 按钮和卷轴同一帧播「缩成点 → 放大成新字」。
-        int togM = W.id(c, "widget_toggle_m");
-        int togT = W.id(c, "widget_toggle_t");
-        if (togM != 0) {
-            v.setTextViewText(togM, "今日");
-        }
-        if (togT != 0) {
-            v.setTextViewText(togT, "明日");
-        }
-        int flip = W.id(c, "widget_toggle_flip");
-        if (flip != 0) {
-            v.setInt(flip, "setDisplayedChild", tomorrow ? 1 : 0);
-        }
-        return v;
-    }
-
-    static RemoteViews buildInner(Context c, int widgetId, boolean playPass) {
+    static RemoteViews buildInner(Context c, int widgetId, boolean playPass, boolean forceStill) {
         int seq = W.prefs(c).getInt("widget_view_seq", 0);
         int rendered = W.prefs(c).getInt("widget_view_rendered", -1);
-        boolean animate = seq != rendered;
+        // playPass=true：点按切页那一下必播；forceStill=true：强制静止，绝不播
+        boolean animate = !forceStill && (playPass || seq != rendered);
 
         int layout = W.layoutId(c, "widget_today_list");
         if (layout == 0) {
@@ -342,67 +238,28 @@ public class BigProvider extends AppWidgetProvider {
         int root = W.id(c, "widget_list_root");
 
         boolean tomorrow = W.tomorrowView(c);
+        bindToggle(v, c);
 
-        int flip = W.id(c, "widget_toggle_flip");
-        int hit = W.id(c, "widget_toggle_hit");
-        int touch = hit != 0 ? hit : flip;
-        if (touch != 0) {
-            Intent tg = new Intent(c, ModeReceiver.class);
-            tg.setAction(ACTION_TOGGLE);
-            PendingIntent tp = PendingIntent.getBroadcast(c, 502, tg,
-                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-            v.setOnClickPendingIntent(touch, tp);
-        }
+        // 八页全部写最新内容：正向两块画布是「今日|明日」，反向两块是「明日|今日」。
+        // 四页：今日两份、明日两份（第二份专供点按那一下的滑入）
+        fillPage(v, c, widgetId, false, "_m1");
+        fillPage(v, c, widgetId, false, "_m2");
+        fillPage(v, c, widgetId, true, "_t1");
+        fillPage(v, c, widgetId, true, "_t2");
 
-        // 四页全部写最新内容：正向「今日/明日」、反向「明日/今日」。
-        fillPage(v, c, widgetId, false, "");
-        fillPage(v, c, widgetId, true, "_t");
-        fillPage(v, c, widgetId, true, "_tr");
-        fillPage(v, c, widgetId, false, "_r");
-
-        int fwd = W.id(c, "widget_flipper");
-        int rev = W.id(c, "widget_flipper_rev");
-        int togM = W.id(c, "widget_toggle_m");
-        int togT = W.id(c, "widget_toggle_t");
-        if (togM != 0) {
-            v.setTextViewText(togM, "今日");
-        }
-        if (togT != 0) {
-            v.setTextViewText(togT, "明日");
-        }
-
+        labelButton(v, c);
         if (animate) {
-            // 点按触发的整卡刷新：走播放帧，把卷轴和按钮缩放都播出来。
+            // 点按触发的整卡刷新：走播放帧。
             W.prefs(c).edit().putInt("widget_view_rendered", seq).commit();
-            if (tomorrow) {
-                if (rev != 0) {
-                    v.setViewVisibility(rev, 8);
-                }
-                playPage(v, c, "widget_flipper", "page_fwd_0", "page_fwd_1");
-            } else {
-                if (fwd != 0) {
-                    v.setViewVisibility(fwd, 8);
-                }
-                playPage(v, c, "widget_flipper_rev", "page_rev_0", "page_rev_1");
-            }
+            playFlip(v, c, tomorrow);
+            int flip = W.id(c, "widget_toggle_flip");
             if (flip != 0) {
                 v.setInt(flip, "setDisplayedChild", tomorrow ? 1 : 0);
             }
-            Tick.play(c);
+            markAnim();
         } else {
-            // 重建（分钟刷新 / 同步 / 回桌面）：只摆可见性，停在目标页，
-            // 一个 setDisplayedChild 都不下，缓存里没有会滑动的指令，不会重播。
-            if (rev != 0) {
-                v.setViewVisibility(rev, 8);
-            }
-            stillPage(v, c, "widget_flipper", "page_fwd_0", "page_fwd_1", tomorrow);
-            // 按钮也只摆可见性，不切 setDisplayedChild。
-            if (togM != 0) {
-                v.setViewVisibility(togM, tomorrow ? 8 : 0);
-            }
-            if (togT != 0) {
-                v.setViewVisibility(togT, tomorrow ? 0 : 8);
-            }
+            stillButton(v, c, tomorrow);
+            stillFlip(v, c, tomorrow);
         }
 
         if (root != 0) {
