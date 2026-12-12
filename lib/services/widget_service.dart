@@ -9,6 +9,12 @@ class WidgetService {
   static const String appGroupId = 'group.fun.arousx.gdbtukebiao';
   static const String androidNextWidget = 'NextClassWidgetProvider';
   static const String androidTodayListWidget = 'TodayListWidgetProvider';
+  // 玻璃版组件的真实类名（清单 receiver 已由 integrate 脚本换成 wpatch 包），
+  // updateWidget 必须给全限定名，否则通知发给已删除的旧 provider。
+  static const String androidNextWidgetQualified =
+      'com.gclass.wpatch.SmallProvider';
+  static const String androidTodayListWidgetQualified =
+      'com.gclass.wpatch.BigProvider';
   static const String iosWidgetKind = 'GdbtuKebiaoWidgets';
 
   static const List<String> _weekdayNames = [
@@ -74,7 +80,7 @@ class WidgetService {
           'widget_header_tomorrow': tomorrowHeader,
           'widget_list_json': '[]',
           'widget_list_json_tomorrow': '[]',
-          'widget_week_json': _weekJson(data, config, today0, todayRows: '[]'),
+          'widget_week_json': _weekJson(data, config, today0),
           'widget_list_date': _dateKey(today0),
           'widget_updated_at': now.toIso8601String(),
           ...small,
@@ -99,12 +105,7 @@ class WidgetService {
             todayDone ? 'done' : (todayCourses.isEmpty ? 'none' : 'have'),
         'widget_list_json': todayDone ? '[]' : _rowsJson(todayCourses, config),
         'widget_list_json_tomorrow': _rowsJson(tomorrowCourses, config),
-        'widget_week_json': _weekJson(
-          data,
-          config,
-          today0,
-          todayRows: todayDone ? '[]' : _rowsJson(todayCourses, config),
-        ),
+        'widget_week_json': _weekJson(data, config, today0),
         'widget_list_date': _dateKey(today0),
         'widget_next_badge': small['next1_badge'] ?? '',
         'widget_next_title': small['next1_title'] ?? '',
@@ -125,27 +126,22 @@ class WidgetService {
 
 
 
-  /// 整学期剩余日期的课表快照，key 为 yyyy-mm-dd（只存有课的日子）。
+  /// 整学期剩余日期的课表快照，key 为 yyyy-mm-dd。
+  /// 学期内每一天都写键（无课写 '[]'），这样组件翻篇时能区分
+  /// 「这天确实没课」和「快照里没有这天」，不会把无课日误判成过期。
   /// 桌面组件 0 点翻篇时直接查这张表，不依赖 App 再次打开，也不限天数。
   static String _weekJson(
     TimetableData data,
     AppRemoteConfig config,
-    DateTime today0, {
-    String todayRows = '',
-  }) {
+    DateTime today0,
+  ) {
     final map = <String, String>{};
-    if (todayRows.isNotEmpty) {
-      map[_dateKey(today0)] = todayRows;
-    }
     // 学期最后一天：开学周一 + 总周数
     final termEnd = data.startMondayDate
         .add(Duration(days: data.totalWeeks * 7 - 1));
-    var d = today0.add(const Duration(days: 1));
+    var d = today0;
     while (!d.isAfter(termEnd)) {
-      final rows = data.coursesForDate(d);
-      if (rows.isNotEmpty) {
-        map[_dateKey(d)] = _rowsJson(rows, config);
-      }
+      map[_dateKey(d)] = _rowsJson(data.coursesForDate(d), config);
       d = d.add(const Duration(days: 1));
     }
     return jsonEncode(map);
@@ -153,8 +149,9 @@ class WidgetService {
 
   /// 大卡列表：整天的课都列出来，当日全部结束后照样显示（已下课）
   static String _rowsJson(List<CourseItem> courses, AppRemoteConfig config) {
-    final items = <Map<String, String>>[];
-    for (final c in courses.take(8)) {
+    final items = <Map<String, Object>>[];
+    // 不截断：大旺校区一天 10 节，take(8) 会把最后两节吞掉。
+    for (final c in courses) {
       final s = config.periodOf(c.startPeriod)?.start ?? '';
       final e = config.periodOf(c.endPeriod)?.end ?? '';
       items.add({
@@ -165,6 +162,7 @@ class WidgetService {
             ? '第${c.startPeriod}节'
             : '${c.startPeriod}-${c.endPeriod}节',
         'teacher': c.teacher,
+        'colorIndex': c.colorIndex,
       });
     }
     return jsonEncode(items);
@@ -252,10 +250,12 @@ class WidgetService {
     }
     await HomeWidget.updateWidget(
       androidName: androidNextWidget,
+      qualifiedAndroidName: androidNextWidgetQualified,
       iOSName: iosWidgetKind,
     );
     await HomeWidget.updateWidget(
       androidName: androidTodayListWidget,
+      qualifiedAndroidName: androidTodayListWidgetQualified,
       iOSName: iosWidgetKind,
     );
   }

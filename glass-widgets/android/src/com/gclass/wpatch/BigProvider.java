@@ -243,7 +243,8 @@ public class BigProvider extends AppWidgetProvider {
      */
     static RemoteViews buildInner(Context c, int widgetId, boolean playPass, boolean forceStill) {
         int seq = W.prefs(c).getInt("widget_view_seq", 0);
-        int rendered = W.prefs(c).getInt("widget_view_rendered", -1);
+        // 默认值与 seq 一致：首次构建不要误走动画分支摆位
+        int rendered = W.prefs(c).getInt("widget_view_rendered", seq);
         // playPass=true：点按切页那一下必播；forceStill=true：强制静止，绝不播
         boolean animate = !forceStill && (playPass || seq != rendered);
 
@@ -302,8 +303,10 @@ public class BigProvider extends AppWidgetProvider {
         boolean empty = W.rows(c, tomorrow).isEmpty();
         Intent i = new Intent(c, RowService.class);
         i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+        String ver = W.prefs(c).getString("widget_data_ver", "0");
         i.setData(Uri.parse("gclass://rows/" + widgetId + "?v="
-                + (tomorrow ? "tomorrow" : "today")));
+                + (tomorrow ? "tomorrow" : "today")
+                + "&ver=" + Uri.encode(ver == null ? "0" : ver)));
         v.setRemoteAdapter(listId, i);
         // 列表和空提示在同一页里二选一：没课时把列表收起来，
         // 让空提示块（weight=1）占满这块区域
@@ -314,7 +317,7 @@ public class BigProvider extends AppWidgetProvider {
     private static void fillPage(RemoteViews v, Context c, int widgetId,
             boolean pageTomorrow, String sfx) {
         String state = W.prefs(c).getString("widget_today_state", "");
-        boolean stale = W.stale(c);
+        boolean stale = W.stale(c) || "stale".equals(state);
         java.util.List<Row> rows = W.rows(c, pageTomorrow);
         boolean empty = rows.isEmpty();
 

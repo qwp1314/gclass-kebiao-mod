@@ -170,7 +170,7 @@ final class W {
         List<Row> rows = rows(c);
         Row upcoming = null;
         for (Row r : rows) {
-            if (now >= r.start && now <= r.end) {
+            if (now >= r.start && now < r.end) {
                 return r;
             }
             if (now < r.start) {
@@ -219,63 +219,107 @@ final class W {
             return;
         }
         SharedPreferences.Editor ed = p.edit();
-        String tomorrowJson = p.getString("widget_list_json_tomorrow", "");
+        String tomorrowJson = p.getString("widget_list_json_tomorrow", null);
         // 翻篇后新的一天，「今日」「明日」都从 App 写好的学期快照里取，
-        // 不用等 App 再打开，也不受“只存 7 天”的限制
+        // 不用等 App 再打开，也不受“只存 7 天”的限制。
+        // 快照里无课日写的是 "[]"（键存在），与“没有这天”（null）严格区分，
+        // 否则周日没课会被误判成快照过期，还会把周一的课清掉。
         String nextJson = weekRows(p, dayKey(1));
         String todayRows = weekRows(p, today);
         boolean canPromote = diff == 1 && tomorrowJson != null
-                && tomorrowJson.trim().length() > 2;
+                && tomorrowJson.trim().length() >= 2;
+        String actualToday = canPromote ? tomorrowJson : todayRows;
         // 标题一律换到当天（周次按学期起点推算）
         ed.putString("widget_header", headerForDay(p.getString("widget_header", ""), stored, today));
         ed.putString("widget_header_tomorrow", "明日 · " + dayLabel(1));
-        if (canPromote) {
-            // 昨晚写好的「明日」就是今天，整份提上来
-            ed.putString("widget_list_json", tomorrowJson);
-            ed.putString("widget_list_json_tomorrow", nextJson);
-            ed.putString("widget_today_state", "have");
+        if (actualToday != null) {
+            ed.putString("widget_today_state", isEmptyRows(actualToday) ? "none" : "have");
+            ed.putString("widget_list_json", actualToday);
+            ed.putString("widget_list_json_tomorrow", nextJson != null ? nextJson : "[]");
             ed.putString("widget_list_date", today);
-            copyPrefs(p, ed, "next2", "next1");
-            clearPrefs(p, ed, "next2");
+            fillSmall(ed, "next1", actualToday, false);
+            fillSmall(ed, "next2", nextJson, true);
             ed.putString("widget_small_date1", today);
             ed.putString("widget_small_date2", dayKey(1));
             // 翻篇等于换了数据：改一次版本号，逼桌面重建列表（否则仍显示旧的一批，出现空白）
             ed.putString("widget_data_ver", verForRollover(p) + "-r" + today);
-        } else if (todayRows != null && todayRows.trim().length() > 2) {
-            // 隔了多天（或昨晚的明日不可用），但学期快照里还有今天：直接用快照补全
-            ed.putString("widget_today_state", "have");
-            ed.putString("widget_list_json", todayRows);
-            ed.putString("widget_list_json_tomorrow", nextJson);
+        } else {
+            // 快照也没有今天（App 很久没同步或已超出学期）：明确标 stale，
+            // 日期戳推进到今天，避免每分钟重复翻篇写盘；明日若已知则保留。
+            ed.putString("widget_today_state", "stale");
+            ed.putString("widget_list_json", "[]");
+            ed.putString("widget_list_json_tomorrow", nextJson != null ? nextJson : "[]");
             ed.putString("widget_list_date", today);
-            clearPrefs(p, ed, "next1");
-            clearPrefs(p, ed, "next2");
+            ed.putString("next1_badge", "课表待刷新");
+            ed.putString("next1_title", "打开 App 同步一下");
+            ed.putString("next1_room", "同步后即显示今天的下一节");
+            ed.putString("next1_time", "");
+            ed.putString("next1_label", "");
+            fillSmall(ed, "next2", nextJson, true);
+            if (nextJson == null) {
+                // 明日也未知，别写成“明天没课”
+                ed.putString("next2_badge", "课表待刷新");
+                ed.putString("next2_title", "打开 App 同步一下");
+                ed.putString("next2_room", "");
+            }
             ed.putString("widget_small_date1", today);
             ed.putString("widget_small_date2", dayKey(1));
-            ed.putString("widget_data_ver", verForRollover(p) + "-r" + today);
-        } else {
-            // 快照也没有（App 很久没同步）：保留旧日期戳 => stale，提示打开 App 同步
-            ed.putString("widget_today_state", "none");
-            ed.putString("widget_list_json", "[]");
-            ed.putString("widget_list_json_tomorrow", "[]");
-            clearPrefs(p, ed, "next1");
-            clearPrefs(p, ed, "next2");
             ed.putString("widget_data_ver", verForRollover(p) + "-s" + today);
         }
         ed.commit();
     }
 
-    /** 从「未来 7 天快照」里取某一天的课程行；取不到返回 [] */
+    private static boolean isEmptyRows(String json) {
+        return json == null || json.trim().length() <= 2;
+    }
+
+    /** 按某一天的 rows 生成小卡快照文案；rows 为 null/空时写无课文案 */
+    private static void fillSmall(SharedPreferences.Editor ed, String prefix,
+                                  String rowsJson, boolean tomorrow) {
+        JSONObject first = null;
+        if (rowsJson != null) {
+            try {
+                JSONArray arr = new JSONArray(rowsJson);
+                if (arr.length() > 0) {
+                    first = arr.optJSONObject(0);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (first == null) {
+            ed.putString(prefix + "_badge", tomorrow ? "明天没课" : "今天没课");
+            ed.putString(prefix + "_title", "好好休息");
+            ed.putString(prefix + "_room", tomorrow ? "明后天暂无排课" : "点击查看整周课表");
+            ed.putString(prefix + "_time", "");
+            ed.putString(prefix + "_label", "");
+            return;
+        }
+        ed.putString(prefix + "_badge", tomorrow ? "明日首节" : "下一节课");
+        ed.putString(prefix + "_title", first.optString("name", ""));
+        String room = first.optString("room", "");
+        ed.putString(prefix + "_room", room.length() == 0 ? "教室待定" : room);
+        ed.putString(prefix + "_time", first.optString("time", ""));
+        ed.putString(prefix + "_label", first.optString("periodLabel", ""));
+    }
+
+    /**
+     * 从「整学期快照」里取某一天的课程行。
+     * 键存在但无课返回 "[]"；键不存在（超出学期/旧版快照）返回 null。
+     */
     private static String weekRows(SharedPreferences p, String dayKey) {
         String raw = p.getString("widget_week_json", "");
         if (raw == null || raw.length() < 3) {
-            return "[]";
+            return null;
         }
         try {
             JSONObject week = new JSONObject(raw);
-            String rows = week.optString(dayKey, "");
-            return rows != null && rows.trim().length() > 2 ? rows : "[]";
+            if (!week.has(dayKey)) {
+                return null;
+            }
+            String rows = week.optString(dayKey, "[]");
+            return rows == null || rows.trim().length() < 2 ? "[]" : rows;
         } catch (Throwable t) {
-            return "[]";
+            return null;
         }
     }
 
@@ -292,20 +336,6 @@ final class W {
             cut = Math.min(cut, sIdx);
         }
         return cur.substring(0, cut);
-    }
-
-    private static void copyPrefs(SharedPreferences p, SharedPreferences.Editor ed, String from, String to) {
-        String[] fields = {"_badge", "_title", "_room", "_time", "_label"};
-        for (String f : fields) {
-            ed.putString(to + f, p.getString(from + f, ""));
-        }
-    }
-
-    private static void clearPrefs(SharedPreferences p, SharedPreferences.Editor ed, String prefix) {
-        String[] fields = {"_badge", "_title", "_room", "_time", "_label"};
-        for (String f : fields) {
-            ed.putString(prefix + f, "");
-        }
     }
 
     /** 旧标题「第15周 · 周二 12/8」按储藏日期推算到 target 当天 */
@@ -435,11 +465,12 @@ final class W {
             return "明日 " + startText(r);
         }
         if (now < r.start) {
-            long m = (r.start - now) / 60000L;
-            return m <= 0 ? "马上上课" : "距上课 " + span(m);
+            long diff = r.start - now;
+            return diff < 60000L ? "马上上课"
+                    : "距上课 " + span((diff + 59999L) / 60000L);
         }
-        if (now <= r.end) {
-            return "上课中 · 剩 " + span(((r.end - now) / 60000L) + 1);
+        if (now < r.end) {
+            return "上课中 · 剩 " + span((r.end - now + 59999L) / 60000L);
         }
         return "已下课";
     }

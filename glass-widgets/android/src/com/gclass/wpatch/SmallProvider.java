@@ -110,7 +110,7 @@ public class SmallProvider extends AppWidgetProvider {
         Row current = null;
         Row upcoming = null;
         for (Row r : rows) {
-            if (now >= r.start && now <= r.end) {
+            if (now >= r.start && now < r.end) {
                 current = r;
                 break;
             }
@@ -128,9 +128,11 @@ public class SmallProvider extends AppWidgetProvider {
             time = show.time;
             label = show.period;
             if (current != null) {
-                count = "剩 " + W.span(((show.end - now) / 60000L) + 1);
+                count = "剩 " + W.span((show.end - now + 59999L) / 60000L);
             } else {
-                count = "距上课 " + W.span((show.start - now) / 60000L);
+                long diff = show.start - now;
+                count = diff < 60000L ? "马上上课"
+                        : "距上课 " + W.span((diff + 59999L) / 60000L);
             }
         } else {
             // 今天的课都上完了，退回 App 写入的快照（通常是明日第一节）
@@ -142,12 +144,20 @@ public class SmallProvider extends AppWidgetProvider {
             tomorrowStyle = isTomorrow;
             long[] win = W.window(time);
             if (!isTomorrow && win != null) {
-                if (now >= win[0] && now <= win[1]) {
-                    count = "上课中 · 剩 " + W.span(((win[1] - now) / 60000L) + 1);
+                if (now >= win[0] && now < win[1]) {
+                    count = "上课中 · 剩 " + W.span((win[1] - now + 59999L) / 60000L);
                 } else if (now < win[0]) {
-                    count = "距上课 " + W.span((win[0] - now) / 60000L);
+                    long diff = win[0] - now;
+                    count = diff < 60000L ? "马上上课"
+                            : "距上课 " + W.span((diff + 59999L) / 60000L);
                 } else {
-                    count = "已下课";
+                    // 快照里还是第一节课但今天已经上完了，别把旧课当下一节挂着
+                    badge = "今日已下课";
+                    title = "今天的课都上完了";
+                    room = "好好休息一下";
+                    time = "";
+                    label = "";
+                    count = "";
                 }
             }
         }

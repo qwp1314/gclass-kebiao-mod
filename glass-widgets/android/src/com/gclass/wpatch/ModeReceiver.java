@@ -37,6 +37,7 @@ public class ModeReceiver extends BroadcastReceiver {
             RemoteViews v = BigProvider.build(c, id, true);
             if (v != null) {
                 mgr.updateAppWidget(id, v);
+                BigProvider.notifyLists(c, mgr, id);
             }
         }
     }

@@ -11,7 +11,7 @@
                             <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_m1" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="今日暂无排课" android:includeFontPadding="false" />
                             <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_m1" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
                         </LinearLayout>
-                        <ListView android:id="@+id/widget_list_m1" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="144.0dip" android:layout_marginTop="4.0dip" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0.0dip" android:overScrollMode="never" />
+                        <ListView android:id="@+id/widget_list_m1" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0" android:layout_marginTop="4.0dip" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0.0dip" android:overScrollMode="never" />
                         </LinearLayout>
 
             <LinearLayout android:id="@+id/pg_m2" android:paddingLeft="14.0dip" android:paddingTop="12.0dip" android:paddingRight="14.0dip" android:paddingBottom="8.0dip" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
@@ -23,7 +23,7 @@
                             <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_m2" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="明日暂无排课" android:includeFontPadding="false" />
                             <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_m2" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
                         </LinearLayout>
-                        <ListView android:id="@+id/widget_list_m2" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="144.0dip" android:layout_marginTop="4.0dip" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0.0dip" android:overScrollMode="never" />
+                        <ListView android:id="@+id/widget_list_m2" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0" android:layout_marginTop="4.0dip" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0.0dip" android:overScrollMode="never" />
                         </LinearLayout>
 
         </ViewFlipper>
@@ -37,7 +37,7 @@
                             <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_t1" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="明日暂无排课" android:includeFontPadding="false" />
                             <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_t1" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
                         </LinearLayout>
-                        <ListView android:id="@+id/widget_list_t1" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="144.0dip" android:layout_marginTop="4.0dip" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0.0dip" android:overScrollMode="never" />
+                        <ListView android:id="@+id/widget_list_t1" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0" android:layout_marginTop="4.0dip" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0.0dip" android:overScrollMode="never" />
                         </LinearLayout>
 
             <LinearLayout android:id="@+id/pg_t2" android:paddingLeft="14.0dip" android:paddingTop="12.0dip" android:paddingRight="14.0dip" android:paddingBottom="8.0dip" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
@@ -49,7 +49,7 @@
                             <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/gc_w_title" android:gravity="center" android:id="@+id/tv_list_empty_t2" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="今日暂无排课" android:includeFontPadding="false" />
                             <TextView android:textSize="11.0sp" android:textColor="@color/gc_w_empty" android:gravity="center" android:id="@+id/tv_list_empty_sub_t2" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="点我查看整周课表" android:includeFontPadding="false" />
                         </LinearLayout>
-                        <ListView android:id="@+id/widget_list_t2" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="144.0dip" android:layout_marginTop="4.0dip" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0.0dip" android:overScrollMode="never" />
+                        <ListView android:id="@+id/widget_list_t2" android:scrollbars="none" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0" android:layout_marginTop="4.0dip" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0.0dip" android:overScrollMode="never" />
                         </LinearLayout>
 
         </ViewFlipper>

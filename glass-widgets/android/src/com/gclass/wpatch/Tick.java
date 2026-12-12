@@ -90,6 +90,7 @@ final class Tick {
                 android.widget.RemoteViews v = BigProvider.buildStill(c, id);
                 if (v != null) {
                     mgr.updateAppWidget(id, v);
+                    BigProvider.notifyLists(c, mgr, id);
                 }
             }
         }
@@ -131,6 +132,9 @@ final class Tick {
                 android.widget.RemoteViews v = BigProvider.build(c, id);
                 if (v != null) {
                     mgr.updateAppWidget(id, v);
+                    // 整卡重建不等于列表重绑：不 notify 的话工厂缓存旧 rows，
+                    // 行内倒计时和跨天数据会停在旧值。
+                    BigProvider.notifyLists(c, mgr, id);
                 }
             }
         }
