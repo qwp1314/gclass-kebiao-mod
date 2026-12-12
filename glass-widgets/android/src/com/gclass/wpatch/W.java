@@ -83,9 +83,10 @@ final class W {
         String key = tomorrowView ? "widget_header_tomorrow" : "widget_header";
         String s = prefs(c).getString(key, "");
         if (s == null || s.length() == 0) {
-            s = prefs(c).getString("widget_header", "");
+            // 明日标题缺失时别拿今日标题冒充，两页标题会一模一样
+            return tomorrowView ? "明日课表" : "今日课表";
         }
-        return (s == null || s.length() == 0) ? "今日课表" : s;
+        return s;
     }
 
     /** 快照不是今天的（跨天没打开 App），列表不展示旧课 */
@@ -107,9 +108,8 @@ final class W {
         List<Row> out = new ArrayList<Row>();
         String raw = prefs(c).getString(
                 tomorrowView ? "widget_list_json_tomorrow" : "widget_list_json", "");
-        if (raw == null || raw.length() == 0) {
-            raw = prefs(c).getString("widget_list_json", "");
-        }
+        // 不回退到今日数据：明日键缺失/为空时明日页应为空，
+        // 回退会把今天的课挂到明日页上。
         if (raw == null || raw.length() == 0) {
             return out;
         }
@@ -134,7 +134,7 @@ final class W {
                 row.room = o.optString("room", "").trim();
                 row.time = o.optString("time", "").trim();
                 row.period = o.optString("periodLabel", "").trim();
-                row.color = o.optInt("colorIndex", 0);
+                row.color = o.optInt("colorIndex", -1);
                 long[] win = window(row.time);
                 if (win == null) {
                     continue;
@@ -234,6 +234,8 @@ final class W {
         ed.putString("widget_header_tomorrow", "明日 · " + dayLabel(1));
         if (actualToday != null) {
             ed.putString("widget_today_state", isEmptyRows(actualToday) ? "none" : "have");
+            ed.putString("widget_tomorrow_state",
+                    nextJson == null ? "stale" : (isEmptyRows(nextJson) ? "none" : "have"));
             ed.putString("widget_list_json", actualToday);
             ed.putString("widget_list_json_tomorrow", nextJson != null ? nextJson : "[]");
             ed.putString("widget_list_date", today);
@@ -247,6 +249,8 @@ final class W {
             // 快照也没有今天（App 很久没同步或已超出学期）：明确标 stale，
             // 日期戳推进到今天，避免每分钟重复翻篇写盘；明日若已知则保留。
             ed.putString("widget_today_state", "stale");
+            ed.putString("widget_tomorrow_state",
+                    nextJson == null ? "stale" : (isEmptyRows(nextJson) ? "none" : "have"));
             ed.putString("widget_list_json", "[]");
             ed.putString("widget_list_json_tomorrow", nextJson != null ? nextJson : "[]");
             ed.putString("widget_list_date", today);

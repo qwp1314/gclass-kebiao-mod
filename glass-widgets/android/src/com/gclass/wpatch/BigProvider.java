@@ -116,13 +116,15 @@ public class BigProvider extends AppWidgetProvider {
         }
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         String msg = t.getClass().getSimpleName() + ": " + t.getMessage();
-        int h = W.id(c, "tv_list_header");
+        // 布局里只有带后缀的 id（_m1/_m2/_t1/_t2），无后缀的查不到，
+        // 异常信息必须写到默认可见的 _m1 页上才看得见。
+        int h = W.id(c, "tv_list_header_m1");
         if (h != 0) {
             v.setTextViewText(h, "组件异常");
         }
-        int block = W.id(c, "tv_list_empty_block");
-        int line = W.id(c, "tv_list_empty");
-        int sub = W.id(c, "tv_list_empty_sub");
+        int block = W.id(c, "tv_list_empty_block_m1");
+        int line = W.id(c, "tv_list_empty_m1");
+        int sub = W.id(c, "tv_list_empty_sub_m1");
         if (block != 0) {
             v.setViewVisibility(block, 0);
         }
@@ -313,11 +315,14 @@ public class BigProvider extends AppWidgetProvider {
         v.setViewVisibility(listId, empty ? 8 : 0);
     }
 
-    /** 每页都是「标题行 + 空态提示 + 144dp 的列表」：一屏 3 行，多了往下滑 */
+    /** 每页都是「标题行 + 空态提示 + 弹性高度列表」：随卡片拉伸，多了往下滑 */
     private static void fillPage(RemoteViews v, Context c, int widgetId,
             boolean pageTomorrow, String sfx) {
         String state = W.prefs(c).getString("widget_today_state", "");
-        boolean stale = W.stale(c) || "stale".equals(state);
+        String pageState = W.prefs(c).getString(
+                pageTomorrow ? "widget_tomorrow_state" : "widget_today_state", "");
+        // stale 按页判断：今日过期不该把已知无课的明日页也写成「课表待刷新」
+        boolean stale = "stale".equals(pageState) || (!pageTomorrow && W.stale(c));
         java.util.List<Row> rows = W.rows(c, pageTomorrow);
         boolean empty = rows.isEmpty();
 

@@ -76,6 +76,8 @@ class WidgetService {
       if (!data.hasAnyCourses) {
         final emptyPayload = <String, String>{
           'widget_mode': 'empty',
+          'widget_today_state': 'none',
+          'widget_tomorrow_state': 'none',
           'widget_header': 'GClass',
           'widget_header_tomorrow': tomorrowHeader,
           'widget_list_json': '[]',
@@ -103,6 +105,7 @@ class WidgetService {
         // 今天最后一节也上完了就收起列表，交给空态显示「今日的课都上完了」
         'widget_today_state':
             todayDone ? 'done' : (todayCourses.isEmpty ? 'none' : 'have'),
+        'widget_tomorrow_state': tomorrowCourses.isEmpty ? 'none' : 'have',
         'widget_list_json': todayDone ? '[]' : _rowsJson(todayCourses, config),
         'widget_list_json_tomorrow': _rowsJson(tomorrowCourses, config),
         'widget_week_json': _weekJson(data, config, today0),
@@ -232,6 +235,9 @@ class WidgetService {
             e.key != 'widget_updated_at' &&
             e.key != 'widget_data_ver' &&
             !e.key.startsWith('widget_next_') &&
+            !e.key.startsWith('next1_') &&
+            !e.key.startsWith('next2_') &&
+            !e.key.startsWith('widget_small_date') &&
             !e.key.contains('label'))
         .map((e) => '${e.key}=${e.value}')
         .toList()

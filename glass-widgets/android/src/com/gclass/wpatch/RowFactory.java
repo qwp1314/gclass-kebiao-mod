@@ -10,8 +10,11 @@ import java.util.List;
 /** 逐行渲染：课名 / 教室·倒计时 / 开始时刻 + 左侧色条 */
 final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
 
+    // 与 App 内 CoursePalette.presets 的 10 个 accent 一一对应，
+    // 顺序不能乱：colorIndex=1 在 App 是绿色，组件也必须是绿色。
     private static final String[] BARS = {
-            "widget_bar_blue", "widget_bar_red", "widget_bar_purple", "widget_bar_green", "widget_bar_gold"
+            "widget_bar_0", "widget_bar_1", "widget_bar_2", "widget_bar_3", "widget_bar_4",
+            "widget_bar_5", "widget_bar_6", "widget_bar_7", "widget_bar_8", "widget_bar_9"
     };
 
     private final Context ctx;
@@ -74,8 +77,8 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
             if (card != 0) v.setInt(cardId, "setBackgroundResource", card);
         }
         if (barId != 0) {
-            // 同一天每节课条颜色错开：按行序取色，课程自带颜色时优先用它
-            int barIndex = r.color != 0 ? Math.abs(r.color) : pos;
+            // colorIndex=0 是合法颜色（海洋蓝），只有缺失（-1）时才按行序取色
+            int barIndex = r.color >= 0 ? r.color : pos;
             int bar = W.drawableId(ctx, BARS[barIndex % BARS.length]);
             if (bar != 0) v.setInt(barId, "setBackgroundResource", bar);
         }
