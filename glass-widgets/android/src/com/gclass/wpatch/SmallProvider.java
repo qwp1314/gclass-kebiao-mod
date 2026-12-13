@@ -22,9 +22,22 @@ public class SmallProvider extends AppWidgetProvider {
             RemoteViews v = build(c);
             if (v != null) {
                 mgr.updateAppWidget(id, v);
+                // 帧下发后记指纹，心跳文案没变时不重复发帧
+                W.prefs(c).edit().putString("widget_small_fp_" + id,
+                        fingerprint(c)).commit();
             }
         }
         Tick.schedule(c);
+    }
+
+    @Override
+    public void onDeleted(Context c, int[] ids) {
+        android.content.SharedPreferences.Editor ed = W.prefs(c).edit();
+        for (int id : ids) {
+            ed.remove("widget_small_fp_" + id);
+        }
+        ed.apply();
+        super.onDeleted(c, ids);
     }
 
     @Override
@@ -138,8 +151,20 @@ public class SmallProvider extends AppWidgetProvider {
                 count = diff < 60000L ? "马上上课"
                         : "距上课 " + W.span((diff + 59999L) / 60000L);
             }
+        } else if (!isTomorrow
+                && "明日首节".equals(W.prefs(c).getString("next2_badge", ""))
+                && W.prefs(c).getString("next2_title", "").length() > 0
+                && today.equals(W.prefs(c).getString("widget_small_date2", "")) == false) {
+            // 今日已上完/没课：预览明日首节，别整晚挂着「好好休息」。
+            // next2 日期是明天才用（date2==today 时是翻篇未执行的旧快照）。
+            badge = "明日首节";
+            title = W.prefs(c).getString("next2_title", "");
+            room = W.prefs(c).getString("next2_room", "");
+            time = W.prefs(c).getString("next2_time", "");
+            label = W.prefs(c).getString("next2_label", "");
+            tomorrowStyle = true;
         } else {
-            // 今天的课都上完了，退回 App 写入的快照（通常是明日第一节）
+            // 退回 App 写入的快照文案
             badge = W.prefs(c).getString(prefix + "_badge", "");
             title = W.prefs(c).getString(prefix + "_title", "");
             room = W.prefs(c).getString(prefix + "_room", "");
@@ -204,6 +229,35 @@ public class SmallProvider extends AppWidgetProvider {
 
         attachClick(c, v, root);
         return v;
+    }
+
+    /**
+     * 小卡显示文案指纹：相关 prefs + 当前分钟。倒计时进行中时
+     * 分钟变化使指纹变化、照常发帧；静止文案时指纹不变、心跳跳过。
+     * 用分钟桶而不是精确倒计时文案，避免复制一遍显示逻辑。
+     */
+    static String fingerprint(Context c) {
+        android.content.SharedPreferences p = W.prefs(c);
+        long now = System.currentTimeMillis();
+        // 今日还有未结束的课时倒计时在走，指纹带分钟；否则静止
+        boolean ticking = false;
+        if (W.todayKey().equals(p.getString("widget_list_date", ""))) {
+            for (Row r : W.rows(c, false)) {
+                if (now < r.end) {
+                    ticking = true;
+                    break;
+                }
+            }
+        }
+        return p.getString("widget_small_date1", "") + "|"
+                + p.getString("widget_small_date2", "") + "|"
+                + p.getString("widget_list_date", "") + "|"
+                + p.getString("widget_list_json", "") + "|"
+                + p.getString("next1_badge", "") + p.getString("next1_title", "")
+                + p.getString("next1_time", "") + "|"
+                + p.getString("next2_badge", "") + p.getString("next2_title", "")
+                + p.getString("next2_time", "") + "|"
+                + (ticking ? (now / 60000L) : -1L);
     }
 
     private static void attachClick(Context c, RemoteViews v, int root) {

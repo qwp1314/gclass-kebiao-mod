@@ -2,7 +2,6 @@ package com.gclass.wpatch;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.Resources;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -39,27 +38,6 @@ final class W {
         return c.getResources().getIdentifier(name, "drawable", c.getPackageName());
     }
 
-    /** 跟随系统深浅色 */
-    static boolean night(Context c) {
-        try {
-            return (c.getResources().getConfiguration().uiMode & 0x30) == 0x20;
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    static int bg(Context c, boolean hero) {
-        Resources r = c.getResources();
-        String pkg = c.getPackageName();
-        String base = hero ? "widget_bg_hero_" : "widget_bg_card_";
-        String want = night(c) ? "dark" : "light";
-        int id = r.getIdentifier(base + want, "drawable", pkg);
-        if (id == 0) {
-            id = r.getIdentifier(hero ? "widget_bg_hero" : "widget_bg_card", "drawable", pkg);
-        }
-        return id;
-    }
-
     static String view(Context c) {
         String v = prefs(c).getString("widget_view", "");
         if (v == null || v.length() == 0) {
@@ -71,11 +49,19 @@ final class W {
     }
 
     static boolean tomorrowView(Context c) {
+        // 清空课表后强制回今日页：Dart 清不了 per-widget 键，
+        // Java 侧按 widget_mode=empty 兜底，别停在明日页。
+        if ("empty".equals(prefs(c).getString("widget_mode", ""))) {
+            return false;
+        }
         return "tomorrow".equals(view(c));
     }
 
     /** 每张大卡各自的视图状态：先读 widget_view_<id>，没有再回退全局键（旧版/单卡） */
     static boolean tomorrowView(Context c, int widgetId) {
+        if ("empty".equals(prefs(c).getString("widget_mode", ""))) {
+            return false;
+        }
         if (widgetId > 0) {
             String v = prefs(c).getString("widget_view_" + widgetId, "");
             if (v != null && v.length() > 0) {
@@ -83,10 +69,6 @@ final class W {
             }
         }
         return tomorrowView(c);
-    }
-
-    static String header(Context c) {
-        return headerFor(c, tomorrowView(c));
     }
 
     /** 指定栏的标题 */
@@ -104,10 +86,6 @@ final class W {
     static boolean stale(Context c) {
         String d = prefs(c).getString("widget_list_date", "");
         return d.length() > 0 && !d.equals(todayKey());
-    }
-
-    static boolean tomorrow(Context c) {
-        return tomorrowView(c);
     }
 
     static List<Row> rows(Context c) {
@@ -149,9 +127,10 @@ final class W {
                 long[] win = window(row.time);
                 if (win == null) {
                     // 节次不在当前作息表里（time 形如 "-" / "-09:40"）：
-                    // 不要把这节课从大卡上吞掉，保留行、时间窗压到当天 0 点，
-                    // 显示为已下课且不参与正在上课/下一节判断。
-                    row.start = midnight();
+                    // 不要把这节课从大卡上吞掉，保留行、时间窗压到当天末尾，
+                    // 排序排到最后不占三行可见区首行，显示已下课
+                    // 且不参与正在上课/下一节判断（start=end=24:00）。
+                    row.start = midnight() + 24L * 3600000L;
                     row.end = row.start;
                 } else {
                     row.start = win[0];
@@ -180,21 +159,6 @@ final class W {
         String mm = m < 10 ? "0" + m : String.valueOf(m);
         String dd = d < 10 ? "0" + d : String.valueOf(d);
         return y + "-" + mm + "-" + dd;
-    }
-
-    static Row pick(Context c, long now) {
-        List<Row> rows = rows(c);
-        Row upcoming = null;
-        for (Row r : rows) {
-            if (now >= r.start && now < r.end) {
-                return r;
-            }
-            if (now < r.start) {
-                upcoming = r;
-                break;
-            }
-        }
-        return upcoming;
     }
 
     /** "08:00 - 09:40" / "08:00-09:40" / "08:00" → [startMs, endMs] */
@@ -230,7 +194,7 @@ final class W {
         if (storedMs < 0 || todayMs < 0) {
             return;
         }
-        long diff = (todayMs - storedMs) / 86400000L;
+        long diff = daysBetween(stored, today);
         if (diff <= 0) {
             return;
         }
@@ -307,11 +271,28 @@ final class W {
     private static void fillSmall(SharedPreferences.Editor ed, String prefix,
                                   String rowsJson, boolean tomorrow) {
         JSONObject first = null;
+        JSONObject firstAny = null;
         if (rowsJson != null) {
             try {
                 JSONArray arr = new JSONArray(rowsJson);
-                if (arr.length() > 0) {
-                    first = arr.optJSONObject(0);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o == null) {
+                        continue;
+                    }
+                    if (firstAny == null) {
+                        firstAny = o;
+                    }
+                    // 跳过无效时间行（节次不在作息表），取第一条有效行，
+                    // 别让小卡快照写成一节没时间的课。
+                    if (window(o.optString("time", "")) != null) {
+                        first = o;
+                        break;
+                    }
+                }
+                if (first == null) {
+                    // 全部无效时才退回第一条，至少课名还在
+                    first = firstAny;
                 }
             } catch (Throwable ignored) {
             }
@@ -386,15 +367,14 @@ final class W {
             // 旧标题没有周次（如空课表时的 "GClass"）：别编造第 1 周，只给日期
             return dayLabelOf(targetMs0);
         }
-        long storedMs = parseDay(storedDate);
         long targetMs = parseDay(targetDate);
-        if (storedMs > 0 && targetMs > 0) {
-            Calendar cal = Calendar.getInstance();
-            cal.setTimeInMillis(storedMs);
+        Calendar cal = dayCalendar(storedDate);
+        if (cal != null && targetMs > 0) {
             int dow = cal.get(Calendar.DAY_OF_WEEK);
             int dayOfWeekMonday = (dow == Calendar.SUNDAY) ? 7 : dow - 1;
-            long weekStart = storedMs - (dayOfWeekMonday - 1) * 86400000L;
-            long add = (targetMs - weekStart) / (7 * 86400000L);
+            cal.add(Calendar.DAY_OF_YEAR, -(dayOfWeekMonday - 1));
+            String weekStart = keyOf(cal);
+            long add = daysBetween(weekStart, targetDate) / 7L;
             week += (int) add;
         }
         if (week < 1) {
@@ -404,7 +384,9 @@ final class W {
     }
 
     private static String dayLabel(int offsetDays) {
-        return dayLabelOf(System.currentTimeMillis() + offsetDays * 86400000L);
+        Calendar cal = Calendar.getInstance();
+        cal.add(Calendar.DAY_OF_YEAR, offsetDays);
+        return dayLabelOf(cal.getTimeInMillis());
     }
 
     private static String dayLabelOf(long ms) {
@@ -416,14 +398,55 @@ final class W {
     }
 
     private static String dayKey(int offsetDays) {
+        // Calendar 加天数，夏令时切换日也不会错一天（毫秒加法会）
         Calendar cal = Calendar.getInstance();
-        cal.setTimeInMillis(System.currentTimeMillis() + offsetDays * 86400000L);
+        cal.add(Calendar.DAY_OF_YEAR, offsetDays);
+        return keyOf(cal);
+    }
+
+    private static String keyOf(Calendar cal) {
         int y = cal.get(Calendar.YEAR);
         int m = cal.get(Calendar.MONTH) + 1;
         int d = cal.get(Calendar.DAY_OF_MONTH);
         String mm = m < 10 ? "0" + m : String.valueOf(m);
         String dd = d < 10 ? "0" + d : String.valueOf(d);
         return y + "-" + mm + "-" + dd;
+    }
+
+    private static Calendar dayCalendar(String key) {
+        if (key == null || key.length() < 8) {
+            return null;
+        }
+        try {
+            String[] parts = key.split("-");
+            Calendar cal = Calendar.getInstance();
+            cal.clear();
+            cal.set(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]) - 1,
+                    Integer.parseInt(parts[2]));
+            return cal;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 日期差（天）：用 UTC 午夜算，夏令时 23/25 小时的一天也算 1 天 */
+    private static long daysBetween(String fromKey, String toKey) {
+        Calendar a = dayCalendar(fromKey);
+        Calendar b = dayCalendar(toKey);
+        if (a == null || b == null) {
+            return 0;
+        }
+        long aUtc = utcMidnight(a);
+        long bUtc = utcMidnight(b);
+        return (bUtc - aUtc) / 86400000L;
+    }
+
+    private static long utcMidnight(Calendar cal) {
+        Calendar utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
+        utc.clear();
+        utc.set(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH),
+                cal.get(Calendar.DAY_OF_MONTH));
+        return utc.getTimeInMillis();
     }
 
     private static long parseDay(String key) {

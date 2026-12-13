@@ -12,7 +12,9 @@ import android.os.Build;
 final class Tick {
 
     static final String ACTION = "com.arousx.gdbtu_kebiao.WIDGET_TICK";
+    static final String ACTION_CATCHUP = "com.arousx.gdbtu_kebiao.WIDGET_CATCHUP";
     private static final int RC = 300;
+    private static final int RC_CATCHUP = 302;
     private static final long MINUTE = 60000L;
 
     private Tick() {
@@ -57,6 +59,35 @@ final class Tick {
         }
     }
 
+    /**
+     * 动画窗口内被跳过的心跳，1 秒后一次性补刷。
+     * 用独立 PendingIntent 的精确闹钟，不依赖进程存活；
+     * 补刷走 refreshAll，动画窗口已过（760ms），不会再被跳过。
+     */
+    static void scheduleCatchup(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) {
+            return;
+        }
+        long at = System.currentTimeMillis() + 1000L;
+        Intent intent = new Intent(c, TickReceiver.class);
+        intent.setAction(ACTION_CATCHUP);
+        PendingIntent pi = PendingIntent.getBroadcast(c, RC_CATCHUP, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                am.set(AlarmManager.RTC_WAKEUP, at, pi);
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+            }
+        } catch (Throwable t) {
+            try {
+                am.set(AlarmManager.RTC_WAKEUP, at, pi);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     /** 只刷小卡（大卡的切页帧是轻量帧，不走整卡重建） */
     static void refreshSmall(Context c) {
         try {
@@ -71,12 +102,28 @@ final class Tick {
         W.rollover(c);
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
-        if (small != null) {
-            for (int id : small) {
-                android.widget.RemoteViews v = SmallProvider.build(c);
-                if (v != null) {
-                    mgr.updateAppWidget(id, v);
-                }
+        refreshSmallIds(c, mgr, small);
+    }
+
+    /**
+     * 小卡文本指纹去重：文案没变不发帧（华为收到帧可能重建整卡闪烁）。
+     * 倒计时文案每分钟变时照常发；静止文案（已下课/无课/待刷新）只发一次。
+     * 指纹在帧下发后才写，失败下分钟重试。
+     */
+    static void refreshSmallIds(Context c, AppWidgetManager mgr, int[] small) {
+        if (small == null) {
+            return;
+        }
+        String fp = SmallProvider.fingerprint(c);
+        for (int id : small) {
+            String last = W.prefs(c).getString("widget_small_fp_" + id, "");
+            if (fp.equals(last)) {
+                continue;
+            }
+            android.widget.RemoteViews v = SmallProvider.build(c);
+            if (v != null) {
+                mgr.updateAppWidget(id, v);
+                W.prefs(c).edit().putString("widget_small_fp_" + id, fp).commit();
             }
         }
     }
@@ -99,15 +146,12 @@ final class Tick {
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
-        if (small != null) {
-            for (int id : small) {
-                android.widget.RemoteViews v = SmallProvider.build(c);
-                if (v != null) {
-                    mgr.updateAppWidget(id, v);
-                }
-            }
+        refreshSmallIds(c, mgr, small);
+        // 卷轴正在播的时候不要刷新，否则动画会被定格成静态帧；
+        // 被跳过的这一拍 1 秒后补刷，不等下一分钟。
+        if (big != null && BigProvider.inAnim()) {
+            scheduleCatchup(c);
         }
-        // 卷轴正在播的时候不要刷新，否则动画会被定格成静态帧。
         if (big != null && !BigProvider.inAnim()) {
             for (int id : big) {
                 boolean done = false;
@@ -119,17 +163,18 @@ final class Tick {
                     String lastFp = W.prefs(c).getString("widget_partial_fp_" + id, "");
                     if (fp.equals(lastFp)) {
                         done = true;
-                    } else {
-                        W.prefs(c).edit().putString("widget_partial_fp_" + id, fp).commit();
                     }
                 }
                 if (!rolledOver && !done) {
                     // 平时走 partial：不重建视图树，列表滚动位置保持不变；
                     // 行内倒计时靠 notifyLists 每分钟更新。
+                    // 指纹在帧下发后才写，失败不写、下一分钟重试。
                     android.widget.RemoteViews pv = BigProvider.buildPartial(c, id);
                     if (pv != null) {
                         try {
                             mgr.partiallyUpdateAppWidget(id, pv);
+                            W.prefs(c).edit().putString("widget_partial_fp_" + id,
+                                    BigProvider.partialFingerprint(c, id)).commit();
                             done = true;
                         } catch (Throwable ignored) {
                         }
@@ -139,6 +184,8 @@ final class Tick {
                     android.widget.RemoteViews v = BigProvider.build(c, id);
                     if (v != null) {
                         mgr.updateAppWidget(id, v);
+                        BigProvider.markDelivered(c, id,
+                                BigProvider.layoutNameFor(c, false));
                     }
                 }
                 BigProvider.notifyLists(c, mgr, id);

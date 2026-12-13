@@ -26,9 +26,16 @@ public class BigProvider extends AppWidgetProvider {
         }
         for (int id : ids) {
             try {
+                // 切页动画窗口内不发全量静止帧掐断动画：
+                // 数据由 1 秒后补刷和下一分钟心跳补上。
+                if (inAnim()) {
+                    Tick.scheduleCatchup(c);
+                    continue;
+                }
                 RemoteViews v = build(c, id);
                 if (v != null) {
                     mgr.updateAppWidget(id, v);
+                    markDelivered(c, id, layoutNameFor(c, false));
                 }
                 notifyLists(c, mgr, id);
             } catch (Throwable ignored) {
@@ -47,15 +54,16 @@ public class BigProvider extends AppWidgetProvider {
         Tick.schedule(c);
     }
 
-    /** 用户拉伸 / 缩放后 launcher 会回调这里，整卡重绘（列表固定三行高，不随拉伸变）。 */
+    /**
+     * 用户拉伸 / 缩放后 launcher 会回调这里（华为拖动时可能连续多次）。
+     * 列表固定三行高，缩放不需要重建整卡：只 notify 两页列表，
+     * 避免反复重建丢滚动、布局被切回 still、列表暂时空白。
+     */
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager mgr,
             int widgetId, android.os.Bundle newOptions) {
         try {
-            RemoteViews v = build(c, widgetId);
-            if (v != null) {
-                mgr.updateAppWidget(widgetId, v);
-            }
+            notifyBoth(c, mgr, widgetId);
         } catch (Throwable ignored) {
         }
         super.onAppWidgetOptionsChanged(c, mgr, widgetId, newOptions);
@@ -69,22 +77,59 @@ public class BigProvider extends AppWidgetProvider {
             ed.remove("widget_view_" + id);
             ed.remove("widget_layout_" + id);
             ed.remove("widget_partial_fp_" + id);
+            ed.remove("widget_notify_ver_" + id + "_today");
+            ed.remove("widget_notify_ver_" + id + "_tomorrow");
             ed.remove("widget_min_height_" + id);
             ed.remove("widget_max_height_" + id);
             ed.remove("widget_min_width_" + id);
         }
-        ed.commit();
+        ed.apply(); // 删除清理不需要同步读，apply 即可
         super.onDeleted(c, ids);
     }
 
+    /**
+     * 当前页每分钟 notify 更新行倒计时（保留通道，华为是否因此重建待真机确认）；
+     * 隐藏页只在数据版本与上次 notify 该页时不同才 notify，
+     * 否则改课后切过去会看到旧列表，频繁 notify 又会重置滚动。
+     */
     static void notifyLists(Context c, AppWidgetManager mgr, int widgetId) {
-        // 只 notify 当前页的列表（今日 _m1 / 明日 _m2），
-        // 隐藏页不刷，减少整分钟刷新时滚动位置被重置的概率。
         boolean tomorrow = W.tomorrowView(c, widgetId);
-        int listId = W.id(c, tomorrow ? "widget_list_m2" : "widget_list_m1");
+        notifyPage(c, mgr, widgetId, tomorrow);
+        notifyPageIfVersionChanged(c, mgr, widgetId, !tomorrow);
+    }
+
+    /** 两页都无条件 notify（缩放后恢复列表用），并记录已 notify 版本 */
+    static void notifyBoth(Context c, AppWidgetManager mgr, int widgetId) {
+        notifyPage(c, mgr, widgetId, false);
+        notifyPage(c, mgr, widgetId, true);
+    }
+
+    private static void notifyPage(Context c, AppWidgetManager mgr, int widgetId,
+            boolean tomorrowPage) {
+        int listId = W.id(c, tomorrowPage ? "widget_list_m2" : "widget_list_m1");
         if (listId != 0) {
             mgr.notifyAppWidgetViewDataChanged(widgetId, listId);
+            W.prefs(c).edit().putString(notifyVerKey(widgetId, tomorrowPage),
+                    dataVer(c)).apply();
         }
+    }
+
+    /** 数据版本没变就不 notify，避免切页时重置该页滚动位置 */
+    static void notifyPageIfVersionChanged(Context c, AppWidgetManager mgr, int widgetId,
+            boolean tomorrowPage) {
+        String last = W.prefs(c).getString(notifyVerKey(widgetId, tomorrowPage), "");
+        if (!dataVer(c).equals(last)) {
+            notifyPage(c, mgr, widgetId, tomorrowPage);
+        }
+    }
+
+    private static String notifyVerKey(int widgetId, boolean tomorrowPage) {
+        return "widget_notify_ver_" + widgetId + (tomorrowPage ? "_tomorrow" : "_today");
+    }
+
+    private static String dataVer(Context c) {
+        String ver = W.prefs(c).getString("widget_data_ver", "0");
+        return ver == null ? "0" : ver;
     }
 
     static RemoteViews build(Context c, int widgetId) {
@@ -94,19 +139,6 @@ public class BigProvider extends AppWidgetProvider {
     static RemoteViews build(Context c, int widgetId, boolean playPass) {
         try {
             return buildInner(c, widgetId, playPass, false);
-        } catch (Throwable t) {
-            return fault(c, t);
-        }
-    }
-
-    /**
-     * 静止整卡：强制走静止分支，一定不带动画。
-     * 必须是完整整卡（含两个 setRemoteAdapter），
-     * 只发可见性指令的「轻量帧」在整卡替换后会让列表变空。
-     */
-    static RemoteViews buildStill(Context c, int widgetId) {
-        try {
-            return buildInner(c, widgetId, false, true);
         } catch (Throwable t) {
             return fault(c, t);
         }
@@ -145,6 +177,23 @@ public class BigProvider extends AppWidgetProvider {
         if (sub != 0) {
             v.setTextViewText(sub, "截图发我");
         }
+        // 摆好页号：今日页可见、明日停透明空页，否则重建后两页叠显，
+        // 明日页在布局顺序靠后会盖住异常信息。列表全隐藏，按钮摆今日。
+        stillFlip(v, c, false);
+        stillButton(v, c, false);
+        labelButton(v, c);
+        int list1 = W.id(c, "widget_list_m1");
+        if (list1 != 0) {
+            v.setViewVisibility(list1, 8);
+        }
+        int list2 = W.id(c, "widget_list_m2");
+        if (list2 != 0) {
+            v.setViewVisibility(list2, 8);
+        }
+        int block2 = W.id(c, "tv_list_empty_block_m2");
+        if (block2 != 0) {
+            v.setViewVisibility(block2, 8);
+        }
         return v;
     }
 
@@ -163,6 +212,25 @@ public class BigProvider extends AppWidgetProvider {
 
     static boolean isAnimLayout(Context c, int widgetId) {
         return LAYOUT_ANIM.equals(currentLayoutName(c, widgetId));
+    }
+
+    /** 全量帧实际会用的布局名（still 缺失时回退 anim，与 buildInner 一致） */
+    static String layoutNameFor(Context c, boolean playPass) {
+        String name = playPass ? LAYOUT_ANIM : LAYOUT_STILL;
+        if (W.layoutId(c, name) == 0) {
+            name = LAYOUT_ANIM;
+        }
+        return name;
+    }
+
+    /**
+     * 帧真正下发后才记账布局与心跳指纹。乐观记账时华为丢帧会让
+     * prefs 记录与桌面实际显示不一致，后续 partial 用错布局重建叠显。
+     */
+    static void markDelivered(Context c, int widgetId, String layoutName) {
+        W.prefs(c).edit().putString("widget_layout_" + widgetId, layoutName).commit();
+        W.prefs(c).edit().putString("widget_partial_fp_" + widgetId,
+                partialFingerprint(c, widgetId)).commit();
     }
 
     /**
@@ -298,21 +366,13 @@ public class BigProvider extends AppWidgetProvider {
         // 视图树或重放 setDisplayedChild，带 in/outAnimation 的布局
         // 就会每分钟把切页动画重播一次。无动画布局从根上杜绝，
         // 只有点按那一帧用带动画的布局。
-        String layoutName = animate ? LAYOUT_ANIM : LAYOUT_STILL;
+        String layoutName = layoutNameFor(c, animate);
         int layout = W.layoutId(c, layoutName);
-        if (layout == 0) {
-            layoutName = LAYOUT_ANIM;
-            layout = W.layoutId(c, layoutName);
-        }
         if (layout == 0) {
             return null;
         }
-        // 记下实际下发的布局：之后 partial 更新必须用同一布局，
-        // 布局 id 对不上启动器会重建视图树，列表滚动位置就丢了。
-        W.prefs(c).edit().putString("widget_layout_" + widgetId, layoutName).commit();
-        // 全量帧已把文本写全，心跳指纹同步更新，避免下一分钟再发一帧 partial
-        W.prefs(c).edit().putString("widget_partial_fp_" + widgetId,
-                partialFingerprint(c, widgetId)).commit();
+        // 不在这里记账：调用方 updateAppWidget 成功后调 markDelivered，
+        // 帧没送达时下一分钟心跳还能按旧布局自愈。
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         int root = W.id(c, "widget_list_root");
 

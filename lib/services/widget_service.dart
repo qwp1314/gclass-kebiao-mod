@@ -37,8 +37,18 @@ class WidgetService {
     }
   }
 
+  // 同步串行队列：并发调用逐键写入会交错，旧 payload 的提交标记
+  // 可能最后落盘。排队执行，后一次完整覆盖前一次。
+  Future<void> _syncChain = Future<void>.value();
+
   /// Pushes pre-computed Today / Tomorrow schedule snapshot to native Android & iOS widgets.
-  Future<void> syncWidgets(TimetableData data, AppRemoteConfig config) async {
+  Future<void> syncWidgets(TimetableData data, AppRemoteConfig config) {
+    _syncChain = _syncChain.then((_) => _syncWidgetsInner(data, config));
+    return _syncChain;
+  }
+
+  Future<void> _syncWidgetsInner(
+      TimetableData data, AppRemoteConfig config) async {
     if (kIsWeb) return;
     try {
       final now = DateTime.now();
@@ -237,6 +247,10 @@ class WidgetService {
         .where((e) =>
             e.key != 'widget_updated_at' &&
             e.key != 'widget_data_ver' &&
+            // 日期/标题变化不需重绑列表，否则跨天指纹必变、滚动被重置
+            e.key != 'widget_list_date' &&
+            e.key != 'widget_header' &&
+            e.key != 'widget_header_tomorrow' &&
             !e.key.startsWith('widget_next_') &&
             !e.key.startsWith('next1_') &&
             !e.key.startsWith('next2_') &&

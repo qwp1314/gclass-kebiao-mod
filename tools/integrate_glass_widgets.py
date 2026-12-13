@@ -41,6 +41,8 @@ PROVIDER_ENTRIES = """
                 <action android:name="com.arousx.gdbtu_kebiao.WIDGET_TICK"/>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
             </intent-filter>
         </receiver>
         <receiver android:exported="false" android:name="com.gclass.wpatch.ModeReceiver">
@@ -86,6 +88,10 @@ def main() -> int:
         src = PATCH / "res" / sub
         if src.exists():
             for f in sorted(src.iterdir()):
+                # 跳过备份文件（如 .bak_today.xml）：资源名以点开头，
+                # 拷进包 AAPT 可能报错；flat 布局等未引用资源保留不动。
+                if f.name.startswith(".bak"):
+                    continue
                 if f.is_file() and f.suffix in (".xml", ".png"):
                     shutil.copy2(f, target / f.name)
 

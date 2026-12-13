@@ -1,4 +1,8 @@
 /**
+ * 警告：本脚本会用 native/ 旧布局与 Kotlin provider 覆盖 android/，
+ * 玻璃版组件靠 tools/integrate_glass_widgets.py 在其后并入。
+ * 单独重跑本脚本后必须再跑 integrate，否则静默产出旧组件。
+ *
  * Idempotent native patcher for Android & iOS after `flutter create`.
  * Configures:
  *  - Android minSdk=21, multiDex, coreLibraryDesugaring (for flutter_local_notifications)

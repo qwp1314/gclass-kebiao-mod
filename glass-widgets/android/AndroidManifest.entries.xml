@@ -25,6 +25,8 @@
         <action android:name="com.arousx.gdbtu_kebiao.WIDGET_PLAY"/>
         <action android:name="android.intent.action.BOOT_COMPLETED"/>
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+        <action android:name="android.intent.action.TIME_SET"/>
+        <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
     </intent-filter>
 </receiver>
 <receiver android:exported="false" android:name="com.gclass.wpatch.ModeReceiver">
@@ -37,4 +39,5 @@
         <action android:name="com.arousx.gdbtu_kebiao.PIN_NEXT"/>
     </intent-filter>
 </receiver>
+<!-- PinActivity 保持 exported=true：长按快捷方式由桌面以 VIEW intent 启动它，关掉快捷方式失效 -->
 <activity android:excludeFromRecents="true" android:exported="true" android:name="com.gclass.wpatch.PinActivity" android:noHistory="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
