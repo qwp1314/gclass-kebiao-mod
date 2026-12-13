@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../app.dart';
 import '../../models/app_config.dart';
@@ -24,6 +26,8 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0; // 0 = 今日 (Default Home), 1 = 周课表
   final GlobalKey<WeekScreenState> _weekKey = GlobalKey<WeekScreenState>();
+  // 设置按钮的 key：打开设置时取其中心作圆形扩散原点。
+  final GlobalKey _settingsButtonKey = GlobalKey();
   String? _flyingCourseId;
   Color? _heroAccentColor;
 
@@ -214,9 +218,21 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _openSettings() {
+    // 设置页入场：以设置按钮中心为原点圆形扩散，520ms easeOutCubic；
+    // 退出反向收缩 380ms。按钮坐标取不到时回退到右上角。
+    // 不影响返回手势与数据回调（仍是普通 push 路由）。
+    final screenSize = MediaQuery.of(context).size;
+    var origin = Offset(screenSize.width, 0);
+    final buttonBox =
+        _settingsButtonKey.currentContext?.findRenderObject() as RenderBox?;
+    if (buttonBox != null && buttonBox.hasSize) {
+      origin = buttonBox.localToGlobal(buttonBox.size.center(Offset.zero));
+    }
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ListenableBuilder(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 520),
+        reverseTransitionDuration: const Duration(milliseconds: 380),
+        pageBuilder: (_, __, ___) => ListenableBuilder(
           listenable: widget.controller,
           builder: (_, __) => SettingsScreen(
             data: widget.controller.data,
@@ -296,6 +312,23 @@ class _HomeShellState extends State<HomeShell> {
             onClearData: () => widget.controller.clearAllData(),
           ),
         ),
+        transitionsBuilder: (_, animation, __, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return AnimatedBuilder(
+            animation: curved,
+            builder: (_, __) => ClipPath(
+              clipper: _CircularRevealClipper(
+                center: origin,
+                fraction: curved.value,
+              ),
+              child: child,
+            ),
+          );
+        },
       ),
     );
   }
@@ -358,6 +391,7 @@ class _HomeShellState extends State<HomeShell> {
                     onPressed: _openAddCourse,
                   ),
                   IconButton(
+                    key: _settingsButtonKey,
                     tooltip: '设置',
                     icon: const Icon(Icons.tune_rounded),
                     onPressed: _openSettings,
@@ -416,6 +450,35 @@ class _HomeShellState extends State<HomeShell> {
       },
     );
   }
+}
+
+/// 圆形扩散裁剪：以 [center] 为圆心，半径从 0 扩到覆盖全屏
+/// （圆心到最远角的距离），[fraction] 为 0..1 进度。
+class _CircularRevealClipper extends CustomClipper<Path> {
+  final Offset center;
+  final double fraction;
+
+  const _CircularRevealClipper({required this.center, required this.fraction});
+
+  @override
+  Path getClip(Size size) {
+    final corners = [
+      Offset.zero,
+      Offset(size.width, 0),
+      Offset(0, size.height),
+      Offset(size.width, size.height),
+    ];
+    final maxRadius =
+        corners.map((c) => (c - center).distance).reduce(math.max);
+    return Path()
+      ..addOval(
+        Rect.fromCircle(center: center, radius: maxRadius * fraction),
+      );
+  }
+
+  @override
+  bool shouldReclip(_CircularRevealClipper oldClipper) =>
+      oldClipper.center != center || oldClipper.fraction != fraction;
 }
 
 /// 两页并排等宽，整条卷轴一起平移；不压暗、不缩放、不叠页，

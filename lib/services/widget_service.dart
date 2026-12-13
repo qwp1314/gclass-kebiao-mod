@@ -249,6 +249,8 @@ class WidgetService {
             e.key != 'widget_data_ver' &&
             // 日期/标题变化不需重绑列表，否则跨天指纹必变、滚动被重置
             e.key != 'widget_list_date' &&
+            // 整学期快照每天少一天、指纹必变；今日/明日行已单独计入
+            e.key != 'widget_week_json' &&
             e.key != 'widget_header' &&
             e.key != 'widget_header_tomorrow' &&
             !e.key.startsWith('widget_next_') &&

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 竖直滚动细滚动条：半透明灰，深浅卡面都可见 -->
+<shape android:shape="rectangle"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <corners android:radius="1.5dip" />
+    <solid android:color="#66808080" />
+</shape>

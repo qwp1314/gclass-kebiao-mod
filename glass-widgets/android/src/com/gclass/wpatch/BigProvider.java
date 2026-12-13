@@ -504,6 +504,7 @@ public class BigProvider extends AppWidgetProvider {
         android.content.SharedPreferences p = W.prefs(c);
         return currentLayoutName(c, widgetId)
                 + "|" + W.tomorrowView(c, widgetId)
+                + "|" + p.getString("widget_mode", "")
                 + "|" + p.getString("widget_header", "")
                 + "|" + p.getString("widget_header_tomorrow", "")
                 + "|" + p.getString("widget_today_state", "")

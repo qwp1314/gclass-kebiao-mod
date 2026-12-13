@@ -39,6 +39,7 @@ PROVIDER_ENTRIES = """
         <receiver android:exported="false" android:name="com.gclass.wpatch.TickReceiver">
             <intent-filter>
                 <action android:name="com.arousx.gdbtu_kebiao.WIDGET_TICK"/>
+                <action android:name="com.arousx.gdbtu_kebiao.WIDGET_CATCHUP"/>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
                 <action android:name="android.intent.action.TIME_SET"/>
@@ -136,6 +137,16 @@ def main() -> int:
             print("找不到 flutterEmbedding meta-data 锚点", file=sys.stderr)
             return 1
         s = s[:i] + meta + s[i:]
+    # 重跑旧清单时补齐后加的 TickReceiver action（补刷/改时间），
+    # 否则升级集成后这些广播永远到不了接收器
+    for act in ("com.arousx.gdbtu_kebiao.WIDGET_CATCHUP",
+                "android.intent.action.TIME_SET",
+                "android.intent.action.TIMEZONE_CHANGED"):
+        if act not in s and "com.arousx.gdbtu_kebiao.WIDGET_TICK" in s:
+            s = s.replace(
+                '<action android:name="com.arousx.gdbtu_kebiao.WIDGET_TICK"/>',
+                '<action android:name="com.arousx.gdbtu_kebiao.WIDGET_TICK"/>\n'
+                f'                <action android:name="{act}"/>', 1)
     if "com.gclass.wpatch.RowService" not in s:
         idx = s.rfind("</application>")
         if idx < 0:

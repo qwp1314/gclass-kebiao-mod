@@ -11,7 +11,9 @@ public class TickReceiver extends BroadcastReceiver {
         String action = intent == null ? null : intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
-            Tick.schedule(c);
+            // 开机直接刷新一遍（内含 rollover + finally 重排闹钟），
+            // 别只排程让桌面先挂一分钟旧数据
+            Tick.refreshAll(c);
             return;
         }
         // 改系统时间/跨时区：立刻翻篇重算并重排整分钟闹钟，

@@ -397,7 +397,7 @@ final class W {
                 + (cal.get(Calendar.MONTH) + 1) + "/" + cal.get(Calendar.DAY_OF_MONTH);
     }
 
-    private static String dayKey(int offsetDays) {
+    static String dayKey(int offsetDays) {
         // Calendar 加天数，夏令时切换日也不会错一天（毫秒加法会）
         Calendar cal = Calendar.getInstance();
         cal.add(Calendar.DAY_OF_YEAR, offsetDays);
@@ -512,7 +512,9 @@ final class W {
 
     static String startText(Row r) {
         int dash = r.time.indexOf('-');
-        return dash > 0 ? r.time.substring(0, dash).trim() : r.time;
+        String s = dash > 0 ? r.time.substring(0, dash).trim() : r.time;
+        // 无效时间行（"-"）别把横杠当时刻显示，退回节次
+        return s.length() == 0 || "-".equals(s) ? r.period : s;
     }
 
     /** 大卡行内：距上课 X / 上课中 · 剩 X / 已下课；明日栏只给时刻，不给倒计时 */
@@ -522,6 +524,10 @@ final class W {
 
     /** 按“这一页是哪一栏”来算小字，不能跟着全局视图走，否则切页时两页的小字会一起变 */
     static String rowCountdown(Context c, Row r, long now, boolean tomorrowPage) {
+        if (r.end <= r.start) {
+            // 无效时间行没有真实时间窗，不给倒计时
+            return tomorrowPage ? "明日 " + r.period : "时间待定";
+        }
         if (tomorrowPage) {
             return "明日 " + startText(r);
         }

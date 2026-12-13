@@ -127,6 +127,10 @@ public class SmallProvider extends AppWidgetProvider {
         Row current = null;
         Row upcoming = null;
         for (Row r : rows) {
+            if (r.end <= r.start) {
+                // 无效时间行不参与下一节判断，否则会被当成 24 点的课
+                continue;
+            }
             if (now >= r.start && now < r.end) {
                 current = r;
                 break;
@@ -154,7 +158,7 @@ public class SmallProvider extends AppWidgetProvider {
         } else if (!isTomorrow
                 && "明日首节".equals(W.prefs(c).getString("next2_badge", ""))
                 && W.prefs(c).getString("next2_title", "").length() > 0
-                && today.equals(W.prefs(c).getString("widget_small_date2", "")) == false) {
+                && W.dayKey(1).equals(W.prefs(c).getString("widget_small_date2", ""))) {
             // 今日已上完/没课：预览明日首节，别整晚挂着「好好休息」。
             // next2 日期是明天才用（date2==today 时是翻篇未执行的旧快照）。
             badge = "明日首节";
@@ -243,7 +247,8 @@ public class SmallProvider extends AppWidgetProvider {
         boolean ticking = false;
         if (W.todayKey().equals(p.getString("widget_list_date", ""))) {
             for (Row r : W.rows(c, false)) {
-                if (now < r.end) {
+                // 无效行 end=24:00 会让指纹整天每分钟变、静止文案也发帧
+                if (r.end > r.start && now < r.end) {
                     ticking = true;
                     break;
                 }

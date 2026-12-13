@@ -18,6 +18,12 @@ public class ModeReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context c, Intent intent) {
+        // 先翻篇再翻页：0 点刚过切页时 rollover 会清 widget_view_*，
+        // 若先写目标页再被 refreshSmall 里的 rollover 清掉，页就白切了
+        try {
+            W.rollover(c);
+        } catch (Throwable ignored) {
+        }
         int widgetId = intent == null ? AppWidgetManager.INVALID_APPWIDGET_ID
                 : intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,
                         AppWidgetManager.INVALID_APPWIDGET_ID);

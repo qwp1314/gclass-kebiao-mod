@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../models/app_config.dart';
 import '../../models/timetable_state.dart';
@@ -64,6 +66,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   ReleaseInfo? _availableUpdate;
   int _unreadFeedbackReplies = 0;
   bool _checkingUpdate = false;
+  // 设置列表滚动控制器：驱动条目右进右出偏移。
+  final ScrollController _scrollController = ScrollController();
   bool _syncingCalendar = false;
 
   @override
@@ -105,6 +109,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -547,15 +552,16 @@ class _SettingsScreenState extends State<SettingsScreen>
     return Scaffold(
       appBar: AppBar(title: const Text('课表设置')),
       body: ListView(
+        controller: _scrollController,
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          _sectionTitle(context, '课前提醒'),
-          Card(
+          _StaggerIn(index: 0, child: _RowShift(scrollController: _scrollController, child: _sectionTitle(context, '课前提醒'))),
+          _StaggerIn(index: 0, child: Card(
             child: Column(
-              children: [
+              children: _shiftRows([
                 SwitchListTile(
                   title: const Text('托管到系统日历提醒（推荐）'),
                   subtitle: Text(
@@ -610,14 +616,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => _showReminderKeepAliveSheet(context),
                 ),
-              ],
+              ]),
             ),
-          ),
+          )),
           const SizedBox(height: 16),
-          _sectionTitle(context, '校历与显示'),
-          Card(
+          _StaggerIn(index: 1, child: _RowShift(scrollController: _scrollController, child: _sectionTitle(context, '校历与显示'))),
+          _StaggerIn(index: 1, child: Card(
             child: Column(
-              children: [
+              children: _shiftRows([
                 ListTile(
                   leading: const Icon(Icons.calendar_month_outlined),
                   title: const Text('当前学期'),
@@ -758,14 +764,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                     onTap: widget.onRestoreHiddenCourses,
                   ),
                 ],
-              ],
+              ]),
             ),
-          ),
+          )),
           const SizedBox(height: 16),
-          _sectionTitle(context, '数据同步与远程规则'),
-          Card(
+          _StaggerIn(index: 2, child: _RowShift(scrollController: _scrollController, child: _sectionTitle(context, '数据同步与远程规则'))),
+          _StaggerIn(index: 2, child: Card(
             child: Column(
-              children: [
+              children: _shiftRows([
                 ListTile(
                   leading: const Icon(Icons.sync_rounded),
                   title: const Text('重新同步教务课表'),
@@ -830,14 +836,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                     }
                   },
                 ),
-              ],
+              ]),
             ),
-          ),
+          )),
           const SizedBox(height: 16),
-          _sectionTitle(context, '软件更新、反馈与关于'),
-          Card(
+          _StaggerIn(index: 3, child: _RowShift(scrollController: _scrollController, child: _sectionTitle(context, '软件更新、反馈与关于'))),
+          _StaggerIn(index: 3, child: Card(
             child: Column(
-              children: [
+              children: _shiftRows([
                 ListTile(
                   leading: const Icon(Icons.system_update_rounded),
                   title: Row(
@@ -927,13 +933,23 @@ class _SettingsScreenState extends State<SettingsScreen>
                     await _checkFeedbackReplies();
                   },
                 ),
-              ],
+              ]),
             ),
-          ),
+          )),
         ],
       ),
     );
   }
+
+  /// 卡片内逐条滚动偏移：每一行单独右进右出，分割线与卡片外框不动，
+  /// 避免整块板块一起移动。
+  List<Widget> _shiftRows(List<Widget> children) => [
+        for (final child in children)
+          if (child is Divider)
+            child
+          else
+            _RowShift(scrollController: _scrollController, child: child),
+      ];
 
   Widget _sectionTitle(BuildContext context, String text) {
     return Padding(
@@ -946,6 +962,140 @@ class _SettingsScreenState extends State<SettingsScreen>
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
+    );
+  }
+}
+
+/// 分组错峰入场：每组延迟 40ms 上移淡入，只播一次。
+/// keepAlive 保住已播状态，页内滚动不重播入场；重新打开设置页才再播。
+/// 滚动右进右出不在这里做整块偏移，逐条下沉到 [_RowShift]。
+class _StaggerIn extends StatefulWidget {
+  final int index;
+  final Widget child;
+  const _StaggerIn({required this.index, required this.child});
+
+  @override
+  State<_StaggerIn> createState() => _StaggerInState();
+}
+
+class _StaggerInState extends State<_StaggerIn>
+    with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+  );
+  late final Animation<double> _curved = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOutCubic,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.delayed(Duration(milliseconds: 40 * widget.index), () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context); // AutomaticKeepAliveClientMixin 需要
+    return FadeTransition(
+      opacity: _curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).animate(_curved),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// 单条设置项滚动右进右出：上下滑动时，接近顶部出去的条目向右偏移
+/// 淡出、接近底部进来的条目从右偏移淡入，偏移 64·k²、透明度最低
+/// 0.25，k 为该条自身进出视口的比例，完全在视口内偏移 0。
+/// 每条独立计算，一条条移动，不带动整个板块。
+class _RowShift extends StatefulWidget {
+  final ScrollController scrollController;
+  final Widget child;
+  const _RowShift({required this.scrollController, required this.child});
+
+  @override
+  State<_RowShift> createState() => _RowShiftState();
+}
+
+class _RowShiftState extends State<_RowShift> {
+  bool _settleScheduled = false;
+
+  /// 条目进出视口的进度 0..1：0=完全在视口内，1=刚出去/刚进来。
+  /// 顶部出去与底部进来都取「距边缘 zone 比例」与「越界高度比例」
+  /// 两者较小值，避免小标题静止在顶部时跳变、高条目中段被偏移。
+  double _edgeProgress() {
+    final box = context.findRenderObject() as RenderBox?;
+    final viewportBox =
+        Scrollable.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+    if (box == null ||
+        viewportBox == null ||
+        !box.hasSize ||
+        !viewportBox.hasSize) {
+      return 0;
+    }
+    final top = box.localToGlobal(Offset.zero).dy;
+    final height = box.size.height;
+    if (height <= 0) return 0;
+    final bottom = top + height;
+    final vpTop = viewportBox.localToGlobal(Offset.zero).dy;
+    final vpBottom = vpTop + viewportBox.size.height;
+    const zone = 140.0;
+    double clamp01(double v) => v.clamp(0.0, 1.0);
+    final exitK = math.min(
+      clamp01(1 - (bottom - vpTop) / zone),
+      clamp01((vpTop - top) / height),
+    );
+    final enterK = math.min(
+      clamp01(1 - (vpBottom - top) / zone),
+      clamp01((bottom - vpBottom) / height),
+    );
+    return math.max(exitK, enterK);
+  }
+
+  /// 滚动通知时量到的是上一帧位置，帧后复核一次，
+  /// 保证停稳后偏移精确归位、不残留。
+  void _scheduleSettle(double k) {
+    if (_settleScheduled) return;
+    _settleScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _settleScheduled = false;
+      if (!mounted) return;
+      if ((_edgeProgress() - k).abs() > 0.001) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: widget.scrollController,
+      builder: (context, child) {
+        final k = _edgeProgress();
+        _scheduleSettle(k);
+        return Transform.translate(
+          offset: Offset(64 * k * k, 0),
+          child: Opacity(opacity: 1 - 0.75 * k, child: child),
+        );
+      },
+      // 条目本体作缓存 child，滚动重建时只改偏移/透明度，不重建子树。
+      child: widget.child,
     );
   }
 }
