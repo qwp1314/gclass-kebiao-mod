@@ -28,6 +28,7 @@ class _HomeShellState extends State<HomeShell> {
   final GlobalKey<WeekScreenState> _weekKey = GlobalKey<WeekScreenState>();
   // 设置按钮的 key：打开设置时取其中心作圆形扩散原点。
   final GlobalKey _settingsButtonKey = GlobalKey();
+  bool _settingsOpen = false; // 防快速连点叠两层设置页
   String? _flyingCourseId;
   Color? _heroAccentColor;
 
@@ -218,6 +219,8 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _openSettings() {
+    if (_settingsOpen) return;
+    _settingsOpen = true;
     // 设置页入场：以设置按钮中心为原点圆形扩散，520ms easeOutCubic；
     // 退出反向收缩 380ms。按钮坐标取不到时回退到右上角。
     // 不影响返回手势与数据回调（仍是普通 push 路由）。
@@ -228,7 +231,13 @@ class _HomeShellState extends State<HomeShell> {
     if (buttonBox != null && buttonBox.hasSize) {
       origin = buttonBox.localToGlobal(buttonBox.size.center(Offset.zero));
     }
-    Navigator.of(context).push(
+    // 原点存屏幕比例，旋转/尺寸变化后扩散与收缩仍对准按钮大致位置。
+    final originFraction = Offset(
+      screenSize.width == 0 ? 1 : origin.dx / screenSize.width,
+      screenSize.height == 0 ? 0 : origin.dy / screenSize.height,
+    );
+    Navigator.of(context)
+        .push(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 520),
         reverseTransitionDuration: const Duration(milliseconds: 380),
@@ -313,24 +322,28 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
         transitionsBuilder: (_, animation, __, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
           return AnimatedBuilder(
-            animation: curved,
-            builder: (_, __) => ClipPath(
-              clipper: _CircularRevealClipper(
-                center: origin,
-                fraction: curved.value,
-              ),
-              child: child,
-            ),
+            animation: animation,
+            builder: (_, __) {
+              // 手算曲线，避免每次 build 新建 CurvedAnimation 不释放。
+              final reversing =
+                  animation.status == AnimationStatus.reverse;
+              final fraction = reversing
+                  ? Curves.easeInCubic.transform(animation.value)
+                  : Curves.easeOutCubic.transform(animation.value);
+              return ClipPath(
+                clipper: _CircularRevealClipper(
+                  centerFraction: originFraction,
+                  fraction: fraction,
+                ),
+                child: child,
+              );
+            },
           );
         },
       ),
-    );
+        )
+        .whenComplete(() => _settingsOpen = false);
   }
 
   @override
@@ -455,13 +468,21 @@ class _HomeShellState extends State<HomeShell> {
 /// 圆形扩散裁剪：以 [center] 为圆心，半径从 0 扩到覆盖全屏
 /// （圆心到最远角的距离），[fraction] 为 0..1 进度。
 class _CircularRevealClipper extends CustomClipper<Path> {
-  final Offset center;
+  /// 圆心按屏幕比例存，旋转/尺寸变化时仍对准按钮大致位置。
+  final Offset centerFraction;
   final double fraction;
 
-  const _CircularRevealClipper({required this.center, required this.fraction});
+  const _CircularRevealClipper({
+    required this.centerFraction,
+    required this.fraction,
+  });
 
   @override
   Path getClip(Size size) {
+    final center = Offset(
+      centerFraction.dx * size.width,
+      centerFraction.dy * size.height,
+    );
     final corners = [
       Offset.zero,
       Offset(size.width, 0),
@@ -478,7 +499,8 @@ class _CircularRevealClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_CircularRevealClipper oldClipper) =>
-      oldClipper.center != center || oldClipper.fraction != fraction;
+      oldClipper.centerFraction != centerFraction ||
+      oldClipper.fraction != fraction;
 }
 
 /// 两页并排等宽，整条卷轴一起平移；不压暗、不缩放、不叠页，

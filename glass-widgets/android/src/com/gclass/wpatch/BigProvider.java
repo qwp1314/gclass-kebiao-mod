@@ -138,7 +138,21 @@ public class BigProvider extends AppWidgetProvider {
 
     static RemoteViews build(Context c, int widgetId, boolean playPass) {
         try {
-            return buildInner(c, widgetId, playPass, false);
+            return buildInner(c, widgetId, playPass, false, null, false);
+        } catch (Throwable t) {
+            return fault(c, t);
+        }
+    }
+
+    /**
+     * 两步切页的第一帧：anim 布局全量重建，但藏着摆回旧页、不播动画。
+     * still 布局首点若直接全量播放帧，flipper 以目标页创建且
+     * animateFirstView=false，第一下就无动画直接切换；先用这一帧把
+     * anim 布局停在旧页，短延迟后再 partial 播放帧才有滑动。
+     */
+    static RemoteViews buildAnimStillAt(Context c, int widgetId, boolean oldTomorrow) {
+        try {
+            return buildInner(c, widgetId, false, false, oldTomorrow, true);
         } catch (Throwable t) {
             return fault(c, t);
         }
@@ -357,7 +371,8 @@ public class BigProvider extends AppWidgetProvider {
      * 不在可见状态下设页号就绝不播动画，所以「切完又重播」不会再出现。
      * 点按那一帧两个 flipper 同时走一格：旧页滑出、新页滑入，一按一播。
      */
-    static RemoteViews buildInner(Context c, int widgetId, boolean playPass, boolean forceStill) {
+    static RemoteViews buildInner(Context c, int widgetId, boolean playPass, boolean forceStill,
+            Boolean pageOverride, boolean forceAnimLayout) {
         // 只有点按切页那一帧播动画；心跳/同步等静止刷新绝不播，
         // 否则过一会儿回到桌面会看到动画重播。
         boolean animate = !forceStill && playPass;
@@ -366,7 +381,7 @@ public class BigProvider extends AppWidgetProvider {
         // 视图树或重放 setDisplayedChild，带 in/outAnimation 的布局
         // 就会每分钟把切页动画重播一次。无动画布局从根上杜绝，
         // 只有点按那一帧用带动画的布局。
-        String layoutName = layoutNameFor(c, animate);
+        String layoutName = forceAnimLayout ? LAYOUT_ANIM : layoutNameFor(c, animate);
         int layout = W.layoutId(c, layoutName);
         if (layout == 0) {
             return null;
@@ -376,7 +391,7 @@ public class BigProvider extends AppWidgetProvider {
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         int root = W.id(c, "widget_list_root");
 
-        boolean tomorrow = W.tomorrowView(c, widgetId);
+        boolean tomorrow = pageOverride != null ? pageOverride : W.tomorrowView(c, widgetId);
         bindToggle(v, c, widgetId);
 
         // 两页各一份：今日 _m1、明日 _m2，单份列表保滚动位置

@@ -941,7 +941,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
-  /// 卡片内逐条滚动偏移：每一行单独右进右出，分割线与卡片外框不动，
+  /// 卡片内逐条滑动渐显：每一行单独渐显/渐隐，分割线与卡片外框不动，
   /// 避免整块板块一起移动。
   List<Widget> _shiftRows(List<Widget> children) => [
         for (final child in children)
@@ -968,7 +968,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
 /// 分组错峰入场：每组延迟 40ms 上移淡入，只播一次。
 /// keepAlive 保住已播状态，页内滚动不重播入场；重新打开设置页才再播。
-/// 滚动右进右出不在这里做整块偏移，逐条下沉到 [_RowShift]。
+/// 滚动滑动渐显不在这里做整块偏移，逐条下沉到 [_RowShift]。
 class _StaggerIn extends StatefulWidget {
   final int index;
   final Widget child;
@@ -1022,10 +1022,10 @@ class _StaggerInState extends State<_StaggerIn>
   }
 }
 
-/// 单条设置项滚动右进右出：上下滑动时，接近顶部出去的条目向右偏移
-/// 淡出、接近底部进来的条目从右偏移淡入，偏移 64·k²、透明度最低
-/// 0.25，k 为该条自身进出视口的比例，完全在视口内偏移 0。
-/// 每条独立计算，一条条移动，不带动整个板块。
+/// 单条设置项滑动渐显：上下滑动时，接近顶部出去的条目渐隐、
+/// 接近底部进来的条目渐显，以透明度为主，只沿竖直方向微滑 16·k，
+/// 透明度 1-0.85k（最低约 0.15），k 为该条自身进出视口的比例，
+/// 完全在视口内不透明无偏移。每条独立计算，一条条移动。
 class _RowShift extends StatefulWidget {
   final ScrollController scrollController;
   final Widget child;
@@ -1067,7 +1067,8 @@ class _RowShiftState extends State<_RowShift> {
       clamp01(1 - (vpBottom - top) / zone),
       clamp01((bottom - vpBottom) / height),
     );
-    return math.max(exitK, enterK);
+    // 带符号：顶部出去为负（向上微滑），底部进来为正（向下微滑），无横向移动。
+    return enterK >= exitK ? enterK : -exitK;
   }
 
   /// 滚动通知时量到的是上一帧位置，帧后复核一次，
@@ -1087,11 +1088,15 @@ class _RowShiftState extends State<_RowShift> {
     return AnimatedBuilder(
       animation: widget.scrollController,
       builder: (context, child) {
-        final k = _edgeProgress();
-        _scheduleSettle(k);
+        final signed = _edgeProgress();
+        final k = signed.abs();
+        if (k > 0) _scheduleSettle(signed);
+        // 完全在视口内直接返回本体，不挂 Transform/Opacity 图层，
+        // 滚动时只有边缘几条付出合成代价。
+        if (k <= 0) return child!;
         return Transform.translate(
-          offset: Offset(64 * k * k, 0),
-          child: Opacity(opacity: 1 - 0.75 * k, child: child),
+          offset: Offset(0, 16 * signed),
+          child: Opacity(opacity: 1 - 0.85 * k, child: child),
         );
       },
       // 条目本体作缓存 child，滚动重建时只改偏移/透明度，不重建子树。
