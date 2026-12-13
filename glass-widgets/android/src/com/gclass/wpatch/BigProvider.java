@@ -68,6 +68,7 @@ public class BigProvider extends AppWidgetProvider {
         for (int id : ids) {
             ed.remove("widget_view_" + id);
             ed.remove("widget_layout_" + id);
+            ed.remove("widget_partial_fp_" + id);
             ed.remove("widget_min_height_" + id);
             ed.remove("widget_max_height_" + id);
             ed.remove("widget_min_width_" + id);
@@ -309,6 +310,9 @@ public class BigProvider extends AppWidgetProvider {
         // 记下实际下发的布局：之后 partial 更新必须用同一布局，
         // 布局 id 对不上启动器会重建视图树，列表滚动位置就丢了。
         W.prefs(c).edit().putString("widget_layout_" + widgetId, layoutName).commit();
+        // 全量帧已把文本写全，心跳指纹同步更新，避免下一分钟再发一帧 partial
+        W.prefs(c).edit().putString("widget_partial_fp_" + widgetId,
+                partialFingerprint(c, widgetId)).commit();
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         int root = W.id(c, "widget_list_root");
 
@@ -430,6 +434,25 @@ public class BigProvider extends AppWidgetProvider {
      * 不碰 flipper/button 页号、不重绑列表——视图树不重建，滚动位置保持不变。
      * 失败返回 null，调用方回退全量 build。
      */
+    /**
+     * partial 帧内容指纹：标题/状态/空态这些文本没变时，心跳不发
+     * RemoteViews，只 notify 列表更新行内倒计时。部分启动器对
+     * partiallyUpdateAppWidget 也会重建视图树，带动画布局一重建
+     * 就把切页动画重播一次——不发帧就没得重播。
+     */
+    static String partialFingerprint(Context c, int widgetId) {
+        android.content.SharedPreferences p = W.prefs(c);
+        return currentLayoutName(c, widgetId)
+                + "|" + W.tomorrowView(c, widgetId)
+                + "|" + p.getString("widget_header", "")
+                + "|" + p.getString("widget_header_tomorrow", "")
+                + "|" + p.getString("widget_today_state", "")
+                + "|" + p.getString("widget_tomorrow_state", "")
+                + "|" + W.rows(c, false).isEmpty()
+                + "|" + W.rows(c, true).isEmpty()
+                + "|" + W.stale(c);
+    }
+
     static RemoteViews buildPartial(Context c, int widgetId) {
         try {
             int layout = W.layoutId(c, currentLayoutName(c, widgetId));

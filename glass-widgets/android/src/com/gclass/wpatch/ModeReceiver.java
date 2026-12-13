@@ -62,6 +62,11 @@ public class ModeReceiver extends BroadcastReceiver {
                     }
                 }
             }
+            if (done) {
+                // 切页帧已下发，同步心跳指纹，避免下一分钟再发 partial 帧
+                W.prefs(c).edit().putString("widget_partial_fp_" + id,
+                        BigProvider.partialFingerprint(c, id)).commit();
+            }
             if (!done) {
                 // still 布局（刚添加/同步后首次切页）或 partial 失败：
                 // 全量播放帧，这一次重建不可避免，之后切页都走 partial。

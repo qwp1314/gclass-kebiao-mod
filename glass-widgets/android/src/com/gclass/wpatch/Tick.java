@@ -112,6 +112,18 @@ final class Tick {
             for (int id : big) {
                 boolean done = false;
                 if (!rolledOver) {
+                    // 文本没变就不发 partial 帧：部分启动器收到
+                    // partiallyUpdateAppWidget 也重建视图，动画布局
+                    // 一重建就重播切页动画。行倒计时靠下面 notify。
+                    String fp = BigProvider.partialFingerprint(c, id);
+                    String lastFp = W.prefs(c).getString("widget_partial_fp_" + id, "");
+                    if (fp.equals(lastFp)) {
+                        done = true;
+                    } else {
+                        W.prefs(c).edit().putString("widget_partial_fp_" + id, fp).commit();
+                    }
+                }
+                if (!rolledOver && !done) {
                     // 平时走 partial：不重建视图树，列表滚动位置保持不变；
                     // 行内倒计时靠 notifyLists 每分钟更新。
                     android.widget.RemoteViews pv = BigProvider.buildPartial(c, id);
