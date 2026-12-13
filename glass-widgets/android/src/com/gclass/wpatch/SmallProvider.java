@@ -106,7 +106,11 @@ public class SmallProvider extends AppWidgetProvider {
         String count = "";
         boolean tomorrowStyle = false;
 
-        List<Row> rows = W.rows(c, false);
+        // 翻篇没执行时 widget_list_json 还是昨天的今日数据，
+        // 这时别拿它按今天时间算倒计时，只用 next2 快照文案。
+        boolean listFresh = today.equals(W.prefs(c).getString("widget_list_date", ""));
+        List<Row> rows = listFresh ? W.rows(c, false)
+                : java.util.Collections.<Row>emptyList();
         Row current = null;
         Row upcoming = null;
         for (Row r : rows) {

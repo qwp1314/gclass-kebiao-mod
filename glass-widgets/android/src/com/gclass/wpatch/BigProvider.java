@@ -10,8 +10,9 @@ import android.widget.RemoteViews;
 
 /**
  * 4×2「今日课表」大卡：
- * 两个 ViewFlipper 各放「今日/明日」两页，正向翻页器负责 今日→明日（左滑），
- * 反向翻页器负责 明日→今日（右滑），每次只显示对应方向的那个。
+ * 今日、明日各占一个 ViewFlipper，每页只有一份列表（另一格是透明空页）。
+ * 切明日：今日页左出、明日页右入；切回：明日页右出、今日页左入。
+ * 每页单份列表，切页前后是同一个 ListView，滚动位置不会跳回顶部。
  */
 public class BigProvider extends AppWidgetProvider {
 
@@ -46,24 +47,11 @@ public class BigProvider extends AppWidgetProvider {
         Tick.schedule(c);
     }
 
-    /**
-     * 用户拉伸 / 缩放后 launcher 会回调这里。把新的尺寸记下来，
-     * 之后重绘时以它为基准，避免刷新瞬间回退到默认 2 格再弹回去。
-     */
+    /** 用户拉伸 / 缩放后 launcher 会回调这里，整卡重绘（列表固定三行高，不随拉伸变）。 */
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager mgr,
             int widgetId, android.os.Bundle newOptions) {
         try {
-            int minH = newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, -1);
-            int maxH = newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, -1);
-            int minW = newOptions.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, -1);
-            if (minH > 0) {
-                W.prefs(c).edit()
-                        .putInt("widget_min_height_" + widgetId, minH)
-                        .putInt("widget_max_height_" + widgetId, maxH)
-                        .putInt("widget_min_width_" + widgetId, minW)
-                        .commit();
-            }
             RemoteViews v = build(c, widgetId);
             if (v != null) {
                 mgr.updateAppWidget(widgetId, v);
@@ -73,13 +61,28 @@ public class BigProvider extends AppWidgetProvider {
         super.onAppWidgetOptionsChanged(c, mgr, widgetId, newOptions);
     }
 
+    @Override
+    public void onDeleted(Context c, int[] ids) {
+        // 清掉这张卡自己的视图状态和旧版尺寸键，别留垃圾键
+        android.content.SharedPreferences.Editor ed = W.prefs(c).edit();
+        for (int id : ids) {
+            ed.remove("widget_view_" + id);
+            ed.remove("widget_layout_" + id);
+            ed.remove("widget_min_height_" + id);
+            ed.remove("widget_max_height_" + id);
+            ed.remove("widget_min_width_" + id);
+        }
+        ed.commit();
+        super.onDeleted(c, ids);
+    }
+
     static void notifyLists(Context c, AppWidgetManager mgr, int widgetId) {
-        String[] lists = {"widget_list_m1", "widget_list_m2", "widget_list_t1", "widget_list_t2"};
-        for (String name : lists) {
-            int listId = W.id(c, name);
-            if (listId != 0) {
-                mgr.notifyAppWidgetViewDataChanged(widgetId, listId);
-            }
+        // 只 notify 当前页的列表（今日 _m1 / 明日 _m2），
+        // 隐藏页不刷，减少整分钟刷新时滚动位置被重置的概率。
+        boolean tomorrow = W.tomorrowView(c, widgetId);
+        int listId = W.id(c, tomorrow ? "widget_list_m2" : "widget_list_m1");
+        if (listId != 0) {
+            mgr.notifyAppWidgetViewDataChanged(widgetId, listId);
         }
     }
 
@@ -97,7 +100,7 @@ public class BigProvider extends AppWidgetProvider {
 
     /**
      * 静止整卡：强制走静止分支，一定不带动画。
-     * 必须是完整整卡（含八个 setRemoteAdapter），
+     * 必须是完整整卡（含两个 setRemoteAdapter），
      * 只发可见性指令的「轻量帧」在整卡替换后会让列表变空。
      */
     static RemoteViews buildStill(Context c, int widgetId) {
@@ -110,13 +113,20 @@ public class BigProvider extends AppWidgetProvider {
 
     /** 出异常时别让桌面留空白：把异常直接画到卡上，方便定位 */
     static RemoteViews fault(Context c, Throwable t) {
-        int layout = W.layoutId(c, "widget_today_list");
+        // 静止帧用无动画布局：每分钟心跳整卡刷新时，启动器可能重建
+        // 视图树或重放 setDisplayedChild，带 in/outAnimation 的布局
+        // 就会每分钟把切页动画重播一次。无动画布局从根上杜绝，
+        // 只有点按那一帧用带动画的布局。
+        int layout = W.layoutId(c, "widget_today_list_still");
+        if (layout == 0) {
+            layout = W.layoutId(c, "widget_today_list");
+        }
         if (layout == 0) {
             return null;
         }
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         String msg = t.getClass().getSimpleName() + ": " + t.getMessage();
-        // 布局里只有带后缀的 id（_m1/_m2/_t1/_t2），无后缀的查不到，
+        // 布局里只有带后缀的 id（_m1 今日 / _m2 明日），无后缀的查不到，
         // 异常信息必须写到默认可见的 _m1 页上才看得见。
         int h = W.id(c, "tv_list_header_m1");
         if (h != 0) {
@@ -141,15 +151,28 @@ public class BigProvider extends AppWidgetProvider {
     private static final String FLIP_M = "widget_flip_m";
     private static final String FLIP_T = "widget_flip_t";
 
+    static final String LAYOUT_ANIM = "widget_today_list";
+    static final String LAYOUT_STILL = "widget_today_list_still";
+
+    /** 当前桌面上这张卡实际显示的布局名（全量构建时写入），partial 更新靠它对齐 */
+    static String currentLayoutName(Context c, int widgetId) {
+        String name = W.prefs(c).getString("widget_layout_" + widgetId, LAYOUT_STILL);
+        return LAYOUT_ANIM.equals(name) ? LAYOUT_ANIM : LAYOUT_STILL;
+    }
+
+    static boolean isAnimLayout(Context c, int widgetId) {
+        return LAYOUT_ANIM.equals(currentLayoutName(c, widgetId));
+    }
+
     /**
-     * 动画窗口：这 620ms 内的整卡刷新全部跳过。
+     * 动画窗口：这 760ms 内的整卡刷新全部跳过。
      * 分钟心跳、同步回来的数据都可能正好砸在卷轴播到一半的时候，
      * 那样会把动画直接定格成静态帧。
      */
     private static volatile long sAnimUntil = 0L;
 
     static void markAnim() {
-        sAnimUntil = System.currentTimeMillis() + 620L;
+        sAnimUntil = System.currentTimeMillis() + 760L;
     }
 
     static boolean inAnim() {
@@ -157,43 +180,50 @@ public class BigProvider extends AppWidgetProvider {
     }
 
     /**
-     * 点按那一帧：对「当前可见的那个 flipper」走一格。
+     * 点按那一帧：两个 flipper 同时走一格。
      *
-     * flip_m 的第 0 页是今日、第 1 页是明日，动画是「新页右入 / 旧页左出」；
-     * flip_t 的第 0 页是明日、第 1 页是今日，动画是「新页左入 / 旧页右出」。
-     * 两页各跑 220ms 同一条曲线，所以旧页滑出和新页滑入同时发生 ——
-     * 这就是 App 内 PageView 的观感，不需要任何底板或叠层。
+     * flip_m 第 0 页是今日、第 1 页是透明空页，动画左入/左出；
+     * flip_t 第 0 页是明日、第 1 页是透明空页，动画右入/右出。
+     * 切明日：今日 0→1 左出，明日 1→0 右入；切回反之。
+     * 两页各跑 420ms 同一条曲线，旧页滑出和新页滑入同时发生 ——
+     * 这就是 App 内 PageView 的观感。每页只有一份列表，
+     * 切回时还是原来那个 ListView，滚动位置保持不变。
      */
     private static void playFlip(RemoteViews v, Context c, boolean tomorrow) {
-        int fwd = W.id(c, FLIP_M);
-        int rev = W.id(c, FLIP_T);
-        int on = tomorrow ? fwd : rev;
-        int off = tomorrow ? rev : fwd;
-        if (off != 0) {
-            // 另一个 flipper 收回第 0 页再藏起来：它此刻不可见，摆位不会露出动画
-            v.setInt(off, "setDisplayedChild", 0);
-            v.setViewVisibility(off, 8);
+        int today = W.id(c, FLIP_M);
+        int tmr = W.id(c, FLIP_T);
+        if (today != 0) {
+            v.setViewVisibility(today, 0);
+            v.setInt(today, "setDisplayedChild", tomorrow ? 1 : 0);
         }
-        if (on != 0) {
-            v.setViewVisibility(on, 0);
-            v.setInt(on, "setDisplayedChild", 1);
+        if (tmr != 0) {
+            v.setViewVisibility(tmr, 0);
+            v.setInt(tmr, "setDisplayedChild", tomorrow ? 0 : 1);
         }
     }
 
     /**
-     * 静止摆位：可见的那个 flipper 必须停在「第 0 页 = 当天」，
-     * 这样下一次点按走一格，旧页正好是当前这一页。
+     * 静止摆位：先把两个 flipper 都藏起来再摆页号，最后都显示
+     * （隐藏的那页停在透明空页上，不挡画面）。
+     * 可见状态下 setDisplayedChild 会把切页动画再播一遍 ——
+     * 那是「过一会儿看桌面又重播动画」的来源，必须藏着摆。
      */
     private static void stillFlip(RemoteViews v, Context c, boolean tomorrow) {
-        int fwd = W.id(c, FLIP_M);
-        int rev = W.id(c, FLIP_T);
-        if (fwd != 0) {
-            v.setInt(fwd, "setDisplayedChild", 0);
-            v.setViewVisibility(fwd, tomorrow ? 8 : 0);
+        int today = W.id(c, FLIP_M);
+        int tmr = W.id(c, FLIP_T);
+        if (today != 0) {
+            v.setViewVisibility(today, 8);
+            v.setInt(today, "setDisplayedChild", tomorrow ? 1 : 0);
         }
-        if (rev != 0) {
-            v.setInt(rev, "setDisplayedChild", 0);
-            v.setViewVisibility(rev, tomorrow ? 0 : 8);
+        if (tmr != 0) {
+            v.setViewVisibility(tmr, 8);
+            v.setInt(tmr, "setDisplayedChild", tomorrow ? 0 : 1);
+        }
+        if (today != 0) {
+            v.setViewVisibility(today, 0);
+        }
+        if (tmr != 0) {
+            v.setViewVisibility(tmr, 0);
         }
     }
 
@@ -223,55 +253,75 @@ public class BigProvider extends AppWidgetProvider {
         }
     }
 
-    private static void bindToggle(RemoteViews v, Context c) {
+    private static void bindToggle(RemoteViews v, Context c, int widgetId) {
         int flip = W.id(c, "widget_toggle_flip");
         int hit = W.id(c, "widget_toggle_hit");
         int touch = hit != 0 ? hit : flip;
         if (touch != 0) {
             Intent tg = new Intent(c, ModeReceiver.class);
             tg.setAction(ACTION_TOGGLE);
-            PendingIntent tp = PendingIntent.getBroadcast(c, 502, tg,
+            // 带上 widgetId 且用 data 区分 PendingIntent 身份，
+            // 多张大卡各翻各的页，不再共用一个视图状态。
+            tg.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
+            tg.setData(Uri.parse("gclass://toggle/" + widgetId));
+            PendingIntent tp = PendingIntent.getBroadcast(c, 10000 + widgetId, tg,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             v.setOnClickPendingIntent(touch, tp);
         }
     }
 
+    /** 打开 App 的 PendingIntent，整卡根布局和课程行共用 */
+    private static PendingIntent openAppPendingIntent(Context c) {
+        Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+        if (open == null) {
+            return null;
+        }
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return PendingIntent.getActivity(c, 701, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     /**
-     * 两个 flipper，内容交错：flip_m 是「今日|明日」，flip_t 是「明日|今日」。
+     * 两个 flipper 各装一页：flip_m 是「今日|空页」，flip_t 是「明日|空页」。
      *
-     * 静止刷新走整卡重建，两个 flipper 都回到第 0 页、只留当天那个可见 ——
-     * 不设页号就绝不播动画，所以「切完又重播」不会再出现。
-     * 点按那一帧只对可见的那个走一格：旧页滑出、新页滑入同时进行，一按一播。
+     * 静止刷新走整卡重建，藏着摆好页号再显示 ——
+     * 不在可见状态下设页号就绝不播动画，所以「切完又重播」不会再出现。
+     * 点按那一帧两个 flipper 同时走一格：旧页滑出、新页滑入，一按一播。
      */
     static RemoteViews buildInner(Context c, int widgetId, boolean playPass, boolean forceStill) {
-        int seq = W.prefs(c).getInt("widget_view_seq", 0);
-        // 默认值与 seq 一致：首次构建不要误走动画分支摆位
-        int rendered = W.prefs(c).getInt("widget_view_rendered", seq);
-        // playPass=true：点按切页那一下必播；forceStill=true：强制静止，绝不播
-        boolean animate = !forceStill && (playPass || seq != rendered);
+        // 只有点按切页那一帧播动画；心跳/同步等静止刷新绝不播，
+        // 否则过一会儿回到桌面会看到动画重播。
+        boolean animate = !forceStill && playPass;
 
-        int layout = W.layoutId(c, "widget_today_list");
+        // 静止帧用无动画布局：每分钟心跳整卡刷新时，启动器可能重建
+        // 视图树或重放 setDisplayedChild，带 in/outAnimation 的布局
+        // 就会每分钟把切页动画重播一次。无动画布局从根上杜绝，
+        // 只有点按那一帧用带动画的布局。
+        String layoutName = animate ? LAYOUT_ANIM : LAYOUT_STILL;
+        int layout = W.layoutId(c, layoutName);
+        if (layout == 0) {
+            layoutName = LAYOUT_ANIM;
+            layout = W.layoutId(c, layoutName);
+        }
         if (layout == 0) {
             return null;
         }
+        // 记下实际下发的布局：之后 partial 更新必须用同一布局，
+        // 布局 id 对不上启动器会重建视图树，列表滚动位置就丢了。
+        W.prefs(c).edit().putString("widget_layout_" + widgetId, layoutName).commit();
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         int root = W.id(c, "widget_list_root");
 
-        boolean tomorrow = W.tomorrowView(c);
-        bindToggle(v, c);
+        boolean tomorrow = W.tomorrowView(c, widgetId);
+        bindToggle(v, c, widgetId);
 
-        // 八页全部写最新内容：正向两块画布是「今日|明日」，反向两块是「明日|今日」。
-        // 四页：今日两份、明日两份（第二份专供点按那一下的滑入）
-        // 两个 flipper 的两页必须交错，否则「今日→明日」时旧页还是今日
-        fillPage(v, c, widgetId, false, "_m1");
-        fillPage(v, c, widgetId, true, "_m2");
-        fillPage(v, c, widgetId, true, "_t1");
-        fillPage(v, c, widgetId, false, "_t2");
+        // 两页各一份：今日 _m1、明日 _m2，单份列表保滚动位置
+        fillPage(v, c, widgetId, false, "_m1", true);
+        fillPage(v, c, widgetId, true, "_m2", true);
 
         labelButton(v, c);
         if (animate) {
             // 点按触发的整卡刷新：走播放帧。
-            W.prefs(c).edit().putInt("widget_view_rendered", seq).commit();
             playFlip(v, c, tomorrow);
             int flip = W.id(c, "widget_toggle_flip");
             if (flip != 0) {
@@ -284,11 +334,8 @@ public class BigProvider extends AppWidgetProvider {
         }
 
         if (root != 0) {
-            Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-            if (open != null) {
-                open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                PendingIntent pi = PendingIntent.getActivity(c, 701, open,
-                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            PendingIntent pi = openAppPendingIntent(c);
+            if (pi != null) {
                 v.setOnClickPendingIntent(root, pi);
             }
         }
@@ -297,12 +344,13 @@ public class BigProvider extends AppWidgetProvider {
 
 
     private static void bindList(RemoteViews v, Context c, int widgetId,
-            String listName, String sfx, boolean tomorrow) {
+            String listName, String sfx, boolean tomorrow, boolean stale) {
         int listId = W.id(c, listName);
         if (listId == 0) {
             return;
         }
-        boolean empty = W.rows(c, tomorrow).isEmpty();
+        // stale 时强制收起列表只显示空态，旧日期的课程行不能挂在待刷新文案下面
+        boolean empty = stale || W.rows(c, tomorrow).isEmpty();
         Intent i = new Intent(c, RowService.class);
         i.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
         String ver = W.prefs(c).getString("widget_data_ver", "0");
@@ -310,14 +358,19 @@ public class BigProvider extends AppWidgetProvider {
                 + (tomorrow ? "tomorrow" : "today")
                 + "&ver=" + Uri.encode(ver == null ? "0" : ver)));
         v.setRemoteAdapter(listId, i);
+        // 点课程行也要能打开 App：列表会消费行点击，必须给模板
+        PendingIntent pi = openAppPendingIntent(c);
+        if (pi != null) {
+            v.setPendingIntentTemplate(listId, pi);
+        }
         // 列表和空提示在同一页里二选一：没课时把列表收起来，
         // 让空提示块（weight=1）占满这块区域
         v.setViewVisibility(listId, empty ? 8 : 0);
     }
 
-    /** 每页都是「标题行 + 空态提示 + 弹性高度列表」：随卡片拉伸，多了往下滑 */
+    /** 每页都是「标题行 + 空态提示 + 固定三行高列表」：一页三节，第四节起竖直滚动 */
     private static void fillPage(RemoteViews v, Context c, int widgetId,
-            boolean pageTomorrow, String sfx) {
+            boolean pageTomorrow, String sfx, boolean bindAdapter) {
         String state = W.prefs(c).getString("widget_today_state", "");
         String pageState = W.prefs(c).getString(
                 pageTomorrow ? "widget_tomorrow_state" : "widget_today_state", "");
@@ -357,8 +410,65 @@ public class BigProvider extends AppWidgetProvider {
         }
         int blockId = W.id(c, "tv_list_empty_block" + sfx);
         if (blockId != 0) {
-            v.setViewVisibility(blockId, empty ? 0 : 8);
+            // stale 即使 rows 非空也显示空态；done 且 rows 非空则显示列表（已下课行）
+            v.setViewVisibility(blockId, (empty || stale) ? 0 : 8);
         }
-        bindList(v, c, widgetId, "widget_list" + sfx, sfx, pageTomorrow);
+        if (bindAdapter) {
+            bindList(v, c, widgetId, "widget_list" + sfx, sfx, pageTomorrow, stale);
+        } else {
+            // partial 帧不重绑 adapter（重绑会重置滚动），只同步列表可见性，
+            // stale/无课时收起列表的逻辑与全量帧一致。
+            int listId = W.id(c, "widget_list" + sfx);
+            if (listId != 0) {
+                v.setViewVisibility(listId, (empty || stale) ? 8 : 0);
+            }
+        }
+    }
+
+    /**
+     * 分钟心跳的 partial 帧：用当前已显示的布局，只更新两页文本与空态可见性，
+     * 不碰 flipper/button 页号、不重绑列表——视图树不重建，滚动位置保持不变。
+     * 失败返回 null，调用方回退全量 build。
+     */
+    static RemoteViews buildPartial(Context c, int widgetId) {
+        try {
+            int layout = W.layoutId(c, currentLayoutName(c, widgetId));
+            if (layout == 0) {
+                return null;
+            }
+            RemoteViews v = new RemoteViews(c.getPackageName(), layout);
+            fillPage(v, c, widgetId, false, "_m1", false);
+            fillPage(v, c, widgetId, true, "_m2", false);
+            labelButton(v, c);
+            return v;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /**
+     * 切页的 partial 播放帧（当前已是 anim 布局时用）：只发 playFlip +
+     * 按钮页号，不重建视图、不 notify 列表，两页滚动位置都保持不变。
+     * 失败返回 null，调用方回退全量播放帧。
+     */
+    static RemoteViews buildPlayPartial(Context c, int widgetId) {
+        try {
+            int layout = W.layoutId(c, LAYOUT_ANIM);
+            if (layout == 0) {
+                return null;
+            }
+            RemoteViews v = new RemoteViews(c.getPackageName(), layout);
+            boolean tomorrow = W.tomorrowView(c, widgetId);
+            labelButton(v, c);
+            playFlip(v, c, tomorrow);
+            int flip = W.id(c, "widget_toggle_flip");
+            if (flip != 0) {
+                v.setInt(flip, "setDisplayedChild", tomorrow ? 1 : 0);
+            }
+            markAnim();
+            return v;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 }

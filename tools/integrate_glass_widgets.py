@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把 glass-widgets 原生组件层并入 `flutter create` 生成的 android/ 平台壳。
 
-在 `flutter create --org fun.arousx --project-name gdbtu_kebiao --platforms android .`
+在 `flutter create --org com.arousx --project-name gdbtu_kebiao --platforms android .`
 与 `node scripts/prepare_native.mjs` 之后执行：
 
     python3 tools/integrate_glass_widgets.py
@@ -18,6 +18,17 @@
 import pathlib
 import shutil
 import sys
+
+def replace_or_fail(text: str, old: str, new: str, label: str) -> str:
+    """关键替换：锚点对不上直接报错退出，绝不静默产出 receiver 类不存在的包。
+    已替换过（重跑脚本）时 new 已存在，放行。"""
+    if old in text:
+        return text.replace(old, new)
+    if new in text:
+        return text
+    print(f"集成锚点对不上：{label}，找不到 {old!r}", file=sys.stderr)
+    raise SystemExit(1)
+
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 APPM = ROOT / "android" / "app" / "src" / "main"
@@ -104,10 +115,12 @@ def main() -> int:
     # 3. 清单
     man = APPM / "AndroidManifest.xml"
     s = man.read_text()
-    s = s.replace('android:name=".NextClassWidgetProvider"',
-                  'android:name="com.gclass.wpatch.SmallProvider"')
-    s = s.replace('android:name=".TodayListWidgetProvider"',
-                  'android:name="com.gclass.wpatch.BigProvider"')
+    s = replace_or_fail(s, 'android:name=".NextClassWidgetProvider"',
+                        'android:name="com.gclass.wpatch.SmallProvider"',
+                        "NextClassWidgetProvider receiver")
+    s = replace_or_fail(s, 'android:name=".TodayListWidgetProvider"',
+                        'android:name="com.gclass.wpatch.BigProvider"',
+                        "TodayListWidgetProvider receiver")
     anchor = '<meta-data\n            android:name="flutterEmbedding"'
     meta = ('<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />\n'
             '        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />\n        ')
@@ -132,8 +145,12 @@ def main() -> int:
     activity = kt / "MainActivity.kt"
     if activity.exists():
         t = activity.read_text()
-        t = t.replace("NextClassWidgetProvider::class.java", "com.gclass.wpatch.SmallProvider::class.java")
-        t = t.replace("TodayListWidgetProvider::class.java", "com.gclass.wpatch.BigProvider::class.java")
+        t = replace_or_fail(t, "NextClassWidgetProvider::class.java",
+                            "com.gclass.wpatch.SmallProvider::class.java",
+                            "MainActivity NextClassWidgetProvider")
+        t = replace_or_fail(t, "TodayListWidgetProvider::class.java",
+                            "com.gclass.wpatch.BigProvider::class.java",
+                            "MainActivity TodayListWidgetProvider")
         activity.write_text(t)
     for name in ("NextClassWidgetProvider.kt", "TodayListWidgetProvider.kt"):
         p = kt / name

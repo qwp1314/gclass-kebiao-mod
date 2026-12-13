@@ -47,7 +47,9 @@ class WidgetService {
       final tomorrow0 = today0.add(const Duration(days: 1));
       final todayCourses = data.coursesForDate(today0);
       final tomorrowCourses = data.coursesForDate(tomorrow0);
-      final todayWeek = data.weekNumberForDate(today0);
+      // 学期外（开学前/结束后）周次可能 <=0，标题里至少显示第 1 周
+      final rawWeek = data.weekNumberForDate(today0);
+      final todayWeek = rawWeek < 1 ? 1 : rawWeek;
       final todayHeader =
           '第$todayWeek周 · ${_weekdayNames[today0.weekday]} ${today0.month}/${today0.day}';
       final tomorrowHeader =
@@ -102,11 +104,12 @@ class WidgetService {
         'widget_mode': 'auto',
         'widget_header': todayHeader,
         'widget_header_tomorrow': tomorrowHeader,
-        // 今天最后一节也上完了就收起列表，交给空态显示「今日的课都上完了」
+        // 今天全部上完了也保留课程行（显示已下课），与 _rowsJson 注释一致；
+        // 不管同步时机在下课前还是下课后，大卡表现都一样。
         'widget_today_state':
             todayDone ? 'done' : (todayCourses.isEmpty ? 'none' : 'have'),
         'widget_tomorrow_state': tomorrowCourses.isEmpty ? 'none' : 'have',
-        'widget_list_json': todayDone ? '[]' : _rowsJson(todayCourses, config),
+        'widget_list_json': _rowsJson(todayCourses, config),
         'widget_list_json_tomorrow': _rowsJson(tomorrowCourses, config),
         'widget_week_json': _weekJson(data, config, today0),
         'widget_list_date': _dateKey(today0),
@@ -251,7 +254,16 @@ class WidgetService {
   }
 
   Future<void> _saveAll(Map<String, String> values) async {
-    for (final entry in values.entries) {
+    // 非原子逐键写入：数据键先写，widget_list_date / widget_data_ver
+    // 作为提交标记最后写，心跳中途读到时不会把半新数据当已提交。
+    const commitKeys = ['widget_list_date', 'widget_data_ver'];
+    final ordered = [
+      ...values.entries.where((e) => !commitKeys.contains(e.key)),
+      ...commitKeys
+          .where(values.containsKey)
+          .map((k) => MapEntry(k, values[k]!)),
+    ];
+    for (final entry in ordered) {
       await HomeWidget.saveWidgetData<String>(entry.key, entry.value);
     }
     await HomeWidget.updateWidget(

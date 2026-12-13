@@ -74,6 +74,17 @@ final class W {
         return "tomorrow".equals(view(c));
     }
 
+    /** 每张大卡各自的视图状态：先读 widget_view_<id>，没有再回退全局键（旧版/单卡） */
+    static boolean tomorrowView(Context c, int widgetId) {
+        if (widgetId > 0) {
+            String v = prefs(c).getString("widget_view_" + widgetId, "");
+            if (v != null && v.length() > 0) {
+                return "tomorrow".equals(v);
+            }
+        }
+        return tomorrowView(c);
+    }
+
     static String header(Context c) {
         return headerFor(c, tomorrowView(c));
     }
@@ -137,10 +148,15 @@ final class W {
                 row.color = o.optInt("colorIndex", -1);
                 long[] win = window(row.time);
                 if (win == null) {
-                    continue;
+                    // 节次不在当前作息表里（time 形如 "-" / "-09:40"）：
+                    // 不要把这节课从大卡上吞掉，保留行、时间窗压到当天 0 点，
+                    // 显示为已下课且不参与正在上课/下一节判断。
+                    row.start = midnight();
+                    row.end = row.start;
+                } else {
+                    row.start = win[0];
+                    row.end = win[1];
                 }
-                row.start = win[0];
-                row.end = win[1];
                 out.add(row);
             }
         } catch (Throwable ignored) {
@@ -226,8 +242,11 @@ final class W {
         // 否则周日没课会被误判成快照过期，还会把周一的课清掉。
         String nextJson = weekRows(p, dayKey(1));
         String todayRows = weekRows(p, today);
+        // 明日未知时写的是占位 "[]" 且 tomorrow_state=stale，
+        // 这种占位不能在第二天被当成「已知无课」晋升为今日。
         boolean canPromote = diff == 1 && tomorrowJson != null
-                && tomorrowJson.trim().length() >= 2;
+                && tomorrowJson.trim().length() >= 2
+                && !"stale".equals(p.getString("widget_tomorrow_state", ""));
         String actualToday = canPromote ? tomorrowJson : todayRows;
         // 标题一律换到当天（周次按学期起点推算）
         ed.putString("widget_header", headerForDay(p.getString("widget_header", ""), stored, today));
@@ -269,6 +288,13 @@ final class W {
             ed.putString("widget_small_date1", today);
             ed.putString("widget_small_date2", dayKey(1));
             ed.putString("widget_data_ver", verForRollover(p) + "-s" + today);
+        }
+        // 翻篇后所有大卡回到今日页，别停在昨晚切的明日页过夜误看日期
+        ed.putString("widget_view", "today");
+        for (String key : p.getAll().keySet()) {
+            if (key.startsWith("widget_view_")) {
+                ed.remove(key);
+            }
         }
         ed.commit();
     }
@@ -344,7 +370,8 @@ final class W {
 
     /** 旧标题「第15周 · 周二 12/8」按储藏日期推算到 target 当天 */
     private static String headerForDay(String oldHeader, String storedDate, String targetDate) {
-        int week = 1;
+        long targetMs0 = parseDay(targetDate);
+        int week = -1;
         if (oldHeader != null) {
             int i = oldHeader.indexOf('第');
             int j = oldHeader.indexOf('周');
@@ -354,6 +381,10 @@ final class W {
                 } catch (Throwable ignored) {
                 }
             }
+        }
+        if (week < 0) {
+            // 旧标题没有周次（如空课表时的 "GClass"）：别编造第 1 周，只给日期
+            return dayLabelOf(targetMs0);
         }
         long storedMs = parseDay(storedDate);
         long targetMs = parseDay(targetDate);
@@ -365,6 +396,9 @@ final class W {
             long weekStart = storedMs - (dayOfWeekMonday - 1) * 86400000L;
             long add = (targetMs - weekStart) / (7 * 86400000L);
             week += (int) add;
+        }
+        if (week < 1) {
+            week = 1;
         }
         return "第" + week + "周 · " + dayLabelOf(targetMs);
     }

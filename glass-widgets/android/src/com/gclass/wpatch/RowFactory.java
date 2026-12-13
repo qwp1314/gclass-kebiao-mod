@@ -50,14 +50,31 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
         return rows.size();
     }
 
+    /** 异常/越界时返回空行而不是 null，RemoteViewsFactory 契约不接受 null */
+    private RemoteViews emptyRow() {
+        int layout = W.layoutId(ctx, "widget_row_item");
+        if (layout == 0) {
+            layout = android.R.layout.simple_list_item_1;
+        }
+        return new RemoteViews(ctx.getPackageName(), layout);
+    }
+
     @Override
     public RemoteViews getViewAt(int pos) {
+        try {
+            return buildRow(pos);
+        } catch (Throwable t) {
+            return emptyRow();
+        }
+    }
+
+    private RemoteViews buildRow(int pos) {
         if (pos < 0 || pos >= rows.size()) {
-            return null;
+            return emptyRow();
         }
         int layout = W.layoutId(ctx, "widget_row_item");
         if (layout == 0) {
-            return null;
+            return emptyRow();
         }
         RemoteViews v = new RemoteViews(ctx.getPackageName(), layout);
         Row r = rows.get(pos);
@@ -77,9 +94,12 @@ final class RowFactory implements RemoteViewsService.RemoteViewsFactory {
             if (card != 0) v.setInt(cardId, "setBackgroundResource", card);
         }
         if (barId != 0) {
-            // colorIndex=0 是合法颜色（海洋蓝），只有缺失（-1）时才按行序取色
-            int barIndex = r.color >= 0 ? r.color : pos;
-            int bar = W.drawableId(ctx, BARS[barIndex % BARS.length]);
+            // colorIndex=0 是合法颜色（海洋蓝），只有缺失（-1）时才按行序取色；
+            // 负数脏数据先归一到 0..9，Java 取模对负数仍为负会越界崩行。
+            int barIndex = r.color != -1
+                    ? ((r.color % BARS.length) + BARS.length) % BARS.length
+                    : pos % BARS.length;
+            int bar = W.drawableId(ctx, BARS[barIndex]);
             if (bar != 0) v.setInt(barId, "setBackgroundResource", bar);
         }
         return v;

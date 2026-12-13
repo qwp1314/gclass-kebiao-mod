@@ -12,9 +12,7 @@ import android.os.Build;
 final class Tick {
 
     static final String ACTION = "com.arousx.gdbtu_kebiao.WIDGET_TICK";
-    static final String ACTION_PLAY = "com.arousx.gdbtu_kebiao.WIDGET_PLAY";
     private static final int RC = 300;
-    private static final int RC_PLAY = 301;
     private static final long MINUTE = 60000L;
 
     private Tick() {
@@ -59,46 +57,17 @@ final class Tick {
         }
     }
 
-    /** 预置帧之后约 120ms 再播动画，保证滑出页已经真正画在屏上 */
-    static void play(Context c) {
-        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
-        if (am == null) {
-            return;
-        }
-        // 切页动画 220ms，等它播完再覆盖静态帧，中途覆盖会把动画掐断
-        long at = System.currentTimeMillis() + 470L;
-        try {
-            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
-                am.set(AlarmManager.RTC_WAKEUP, at, playPending(c));
-            } else {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, playPending(c));
-            }
-        } catch (Throwable t) {
-            try {
-                am.set(AlarmManager.RTC_WAKEUP, at, playPending(c));
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    /** 只补大卡的静态帧（轻量帧，不重绑列表），避免动画播完还留着带滑动的指令 */
-    static void playRefresh(Context c) {
-        AppWidgetManager mgr = AppWidgetManager.getInstance(c);
-        int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
-        if (big != null) {
-            for (int id : big) {
-                android.widget.RemoteViews v = BigProvider.buildStill(c, id);
-                if (v != null) {
-                    mgr.updateAppWidget(id, v);
-                    BigProvider.notifyLists(c, mgr, id);
-                }
-            }
-        }
-    }
-
-
     /** 只刷小卡（大卡的切页帧是轻量帧，不走整卡重建） */
     static void refreshSmall(Context c) {
+        try {
+            refreshSmallInner(c);
+        } finally {
+            // 异常也不能断闹钟链，否则倒计时冻结到下次打开 App
+            schedule(c);
+        }
+    }
+
+    private static void refreshSmallInner(Context c) {
         W.rollover(c);
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
@@ -110,11 +79,23 @@ final class Tick {
                 }
             }
         }
-        schedule(c);
     }
 
     static void refreshAll(Context c) {
+        try {
+            refreshAllInner(c);
+        } finally {
+            schedule(c);
+        }
+    }
+
+    private static void refreshAllInner(Context c) {
+        String dateBefore = W.prefs(c).getString("widget_list_date", "");
         W.rollover(c);
+        // 翻篇那一分钟走全量静止帧：视图已重置回今日页，
+        // partial 帧不碰 flipper，压不住昨晚停在明日页的画面。
+        boolean rolledOver = !W.prefs(c).getString("widget_list_date", "")
+                .equals(dateBefore == null ? "" : dateBefore);
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
@@ -126,26 +107,31 @@ final class Tick {
                 }
             }
         }
-        // 卷轴正在播的时候不要整卡刷新，否则动画会被定格成静态帧。
+        // 卷轴正在播的时候不要刷新，否则动画会被定格成静态帧。
         if (big != null && !BigProvider.inAnim()) {
             for (int id : big) {
-                android.widget.RemoteViews v = BigProvider.build(c, id);
-                if (v != null) {
-                    mgr.updateAppWidget(id, v);
-                    // 整卡重建不等于列表重绑：不 notify 的话工厂缓存旧 rows，
-                    // 行内倒计时和跨天数据会停在旧值。
-                    BigProvider.notifyLists(c, mgr, id);
+                boolean done = false;
+                if (!rolledOver) {
+                    // 平时走 partial：不重建视图树，列表滚动位置保持不变；
+                    // 行内倒计时靠 notifyLists 每分钟更新。
+                    android.widget.RemoteViews pv = BigProvider.buildPartial(c, id);
+                    if (pv != null) {
+                        try {
+                            mgr.partiallyUpdateAppWidget(id, pv);
+                            done = true;
+                        } catch (Throwable ignored) {
+                        }
+                    }
                 }
+                if (!done) {
+                    android.widget.RemoteViews v = BigProvider.build(c, id);
+                    if (v != null) {
+                        mgr.updateAppWidget(id, v);
+                    }
+                }
+                BigProvider.notifyLists(c, mgr, id);
             }
         }
-        schedule(c);
-    }
-
-    private static PendingIntent playPending(Context c) {
-        Intent intent = new Intent(c, TickReceiver.class);
-        intent.setAction(ACTION_PLAY);
-        return PendingIntent.getBroadcast(c, RC_PLAY, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static PendingIntent pending(Context c) {
