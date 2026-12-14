@@ -178,11 +178,17 @@ class _HomeShellState extends State<HomeShell> {
         course: course,
         config: widget.controller.config,
         onEdit: () async {
+          // 详情里可能是当周例外位置；编辑是全局修改，必须以原课程
+          // 时段为基准，否则保存会把当周时段误写成所有周。
+          final original = widget.controller.data.courses
+                  .where((c) => c.id == course.id)
+                  .firstOrNull ??
+              course;
           final edited = await showModalBottomSheet<CourseItem>(
             context: context,
             isScrollControlled: true,
             builder: (_) => CourseEditorSheet(
-              existing: course,
+              existing: original,
               totalWeeks: widget.controller.data.totalWeeks,
             ),
           );
@@ -238,110 +244,112 @@ class _HomeShellState extends State<HomeShell> {
     );
     Navigator.of(context)
         .push(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 520),
-        reverseTransitionDuration: const Duration(milliseconds: 380),
-        pageBuilder: (_, __, ___) => ListenableBuilder(
-          listenable: widget.controller,
-          builder: (_, __) => SettingsScreen(
-            data: widget.controller.data,
-            config: widget.controller.config,
-            onReminderToggled: (v) =>
-                widget.controller.updateReminderSettings(enabled: v),
-            onCalendarReminderToggled: (v) =>
-                widget.controller.toggleCalendarReminder(v),
-            onReminderMinutesChanged: (m) =>
-                widget.controller.updateReminderSettings(minutesBefore: m),
-            onSendTestReminder: () => widget.controller.sendTestNotification(),
-            onSendCalendarTestReminder: () =>
-                widget.controller.sendCalendarTestNotification(),
-            onShowNonCurrentWeekChanged: (v) =>
-                widget.controller.setShowNonCurrentWeek(v),
-            onStartMondayChanged: (d) =>
-                widget.controller.setSemesterStartMonday(d),
-            onCampusChanged: (campusId) async {
-              await widget.controller.setCampus(campusId);
-              if (mounted) {
-                final name = AppRemoteConfig.campusDisplayName(campusId);
-                final firstStart =
-                    widget.controller.config.periodOf(1)?.start ?? '08:00';
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('已切换为$name作息（$firstStart 上课），并同步更新提醒与小组件'),
-                  ),
-                );
-              }
-            },
-            onCustomBellScheduleChanged: (custom) async {
-              await widget.controller.setCustomBellSchedule(custom);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      custom == null
-                          ? '已恢复${AppRemoteConfig.campusDisplayName(widget.controller.data.campusId)}默认作息并同步提醒'
-                          : '已保存自定义作息时间表，并同步更新提醒与小组件',
+          PageRouteBuilder(
+            transitionDuration: const Duration(milliseconds: 520),
+            reverseTransitionDuration: const Duration(milliseconds: 380),
+            pageBuilder: (_, __, ___) => ListenableBuilder(
+              listenable: widget.controller,
+              builder: (_, __) => SettingsScreen(
+                data: widget.controller.data,
+                config: widget.controller.config,
+                onReminderToggled: (v) =>
+                    widget.controller.updateReminderSettings(enabled: v),
+                onCalendarReminderToggled: (v) =>
+                    widget.controller.toggleCalendarReminder(v),
+                onReminderMinutesChanged: (m) =>
+                    widget.controller.updateReminderSettings(minutesBefore: m),
+                onSendTestReminder: () =>
+                    widget.controller.sendTestNotification(),
+                onSendCalendarTestReminder: () =>
+                    widget.controller.sendCalendarTestNotification(),
+                onShowNonCurrentWeekChanged: (v) =>
+                    widget.controller.setShowNonCurrentWeek(v),
+                onStartMondayChanged: (d) =>
+                    widget.controller.setSemesterStartMonday(d),
+                onCampusChanged: (campusId) async {
+                  await widget.controller.setCampus(campusId);
+                  if (mounted) {
+                    final name = AppRemoteConfig.campusDisplayName(campusId);
+                    final firstStart =
+                        widget.controller.config.periodOf(1)?.start ?? '08:00';
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content:
+                            Text('已切换为$name作息（$firstStart 上课），并同步更新提醒与小组件'),
+                      ),
+                    );
+                  }
+                },
+                onCustomBellScheduleChanged: (custom) async {
+                  await widget.controller.setCustomBellSchedule(custom);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          custom == null
+                              ? '已恢复${AppRemoteConfig.campusDisplayName(widget.controller.data.campusId)}默认作息并同步提醒'
+                              : '已保存自定义作息时间表，并同步更新提醒与小组件',
+                        ),
+                      ),
+                    );
+                  }
+                },
+                onUnexemptCourse: (name) async {
+                  await widget.controller.unexemptCourseByName(name);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('已恢复「$name」显示')),
+                    );
+                  }
+                },
+                onRestoreHiddenCourses: () async {
+                  await widget.controller.restoreHiddenCourses();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('已恢复所有隐藏的教务课程')),
+                    );
+                  }
+                },
+                onCheckRemoteConfig: () async {
+                  final updated = await widget.controller.refreshRemoteConfig();
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          updated
+                              ? '已更新到最新规则版本 ${widget.controller.config.configVersion}'
+                              : '当前已是最新规则或网络不可用',
+                        ),
+                      ),
+                    );
+                  }
+                },
+                onResync: () => _openSync(isRefresh: true),
+                onReplayOnboarding: () =>
+                    _openSyncWithOnboarding(forceModal: true),
+                onClearData: () => widget.controller.clearAllData(),
+              ),
+            ),
+            transitionsBuilder: (_, animation, __, child) {
+              return AnimatedBuilder(
+                animation: animation,
+                builder: (_, __) {
+                  // 手算曲线，避免每次 build 新建 CurvedAnimation 不释放。
+                  final reversing = animation.status == AnimationStatus.reverse;
+                  final fraction = reversing
+                      ? Curves.easeInCubic.transform(animation.value)
+                      : Curves.easeOutCubic.transform(animation.value);
+                  return ClipPath(
+                    clipper: _CircularRevealClipper(
+                      centerFraction: originFraction,
+                      fraction: fraction,
                     ),
-                  ),
-                );
-              }
-            },
-            onUnexemptCourse: (name) async {
-              await widget.controller.unexemptCourseByName(name);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('已恢复「$name」显示')),
-                );
-              }
-            },
-            onRestoreHiddenCourses: () async {
-              await widget.controller.restoreHiddenCourses();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('已恢复所有隐藏的教务课程')),
-                );
-              }
-            },
-            onCheckRemoteConfig: () async {
-              final updated = await widget.controller.refreshRemoteConfig();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      updated
-                          ? '已更新到最新规则版本 ${widget.controller.config.configVersion}'
-                          : '当前已是最新规则或网络不可用',
-                    ),
-                  ),
-                );
-              }
-            },
-            onResync: () => _openSync(isRefresh: true),
-            onReplayOnboarding: () => _openSyncWithOnboarding(forceModal: true),
-            onClearData: () => widget.controller.clearAllData(),
-          ),
-        ),
-        transitionsBuilder: (_, animation, __, child) {
-          return AnimatedBuilder(
-            animation: animation,
-            builder: (_, __) {
-              // 手算曲线，避免每次 build 新建 CurvedAnimation 不释放。
-              final reversing =
-                  animation.status == AnimationStatus.reverse;
-              final fraction = reversing
-                  ? Curves.easeInCubic.transform(animation.value)
-                  : Curves.easeOutCubic.transform(animation.value);
-              return ClipPath(
-                clipper: _CircularRevealClipper(
-                  centerFraction: originFraction,
-                  fraction: fraction,
-                ),
-                child: child,
+                    child: child,
+                  );
+                },
               );
             },
-          );
-        },
-      ),
+          ),
         )
         .whenComplete(() => _settingsOpen = false);
   }
@@ -435,6 +443,28 @@ class _HomeShellState extends State<HomeShell> {
                       data: data,
                       config: config,
                       onCourseTap: _openCourseDetail,
+                      // 拖拽调课只改当周：写当周例外，其它周不受影响
+                      onCourseMoved: (course, week, day, start) async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        final hasOverride =
+                            await widget.controller.moveCourseInWeek(
+                          courseId: course.id,
+                          week: week,
+                          dayOfWeek: day,
+                          startPeriod: start,
+                        );
+                        if (mounted) {
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                hasOverride
+                                    ? '已将「${course.name}」在本周移到周${'一二三四五六日'[day - 1]}第$start节'
+                                    : '已将「${course.name}」恢复本周原时段',
+                              ),
+                            ),
+                          );
+                        }
+                      },
                       onSyncTap: () => _openSyncWithOnboarding(),
                       hiddenFlyingCourseId: _flyingCourseId,
                     ),

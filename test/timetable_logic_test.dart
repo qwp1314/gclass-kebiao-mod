@@ -244,4 +244,87 @@ void main() {
       expect(custom.periodOf(1)?.end, '09:05');
     });
   });
+
+  group('当周调课例外（拖拽只改当周）', () {
+    const mathCourse = CourseItem(
+      id: 'm1',
+      name: '高等数学',
+      teacher: '',
+      dayOfWeek: 1,
+      startPeriod: 1,
+      endPeriod: 2,
+      weeks: [14, 15, 16],
+      weeksText: '14-16周',
+      location: '教1-301',
+    );
+    // 2026-08-31 为第 1 周周一：第 15 周周一 12-07，周六 12-12；
+    // 第 16 周周一 12-14。
+    TimetableData dataWith(List<WeekCourseOverride> overrides) =>
+        TimetableData(
+          semesterName: 'test',
+          semesterStartMonday: '2026-08-31',
+          totalWeeks: 20,
+          courses: const [mathCourse],
+          weekCourseOverrides: overrides,
+        );
+
+    test('只影响当周：本周六有课、本周一没课、其他周原样', () {
+      final base = dataWith(const []);
+      final next = base.withWeekMove(
+          original: mathCourse, week: 15, dayOfWeek: 6, startPeriod: 3);
+      final data = dataWith(next);
+      expect(data.coursesForDate(DateTime(2026, 12, 7)), isEmpty);
+      final sat = data.coursesForDate(DateTime(2026, 12, 12));
+      expect(sat.single.dayOfWeek, 6);
+      expect(sat.single.startPeriod, 3);
+      expect(sat.single.endPeriod, 4); // 跨节数保持
+      final nextMon = data.coursesForDate(DateTime(2026, 12, 14));
+      expect(nextMon.single.dayOfWeek, 1);
+      expect(nextMon.single.startPeriod, 1);
+      // 课程本身未被改动
+      expect(data.courses.single.dayOfWeek, 1);
+    });
+
+    test('拖回原位清除例外', () {
+      final base = dataWith(const []);
+      final moved = base.withWeekMove(
+          original: mathCourse, week: 15, dayOfWeek: 6, startPeriod: 3);
+      final back = dataWith(moved).withWeekMove(
+          original: mathCourse, week: 15, dayOfWeek: 1, startPeriod: 1);
+      expect(back, isEmpty);
+    });
+
+    test('重同步保留例外，失效例外清理', () {
+      const keep = WeekCourseOverride(
+          courseId: 'm1', week: 15, dayOfWeek: 6, startPeriod: 3);
+      const gone = WeekCourseOverride(
+          courseId: 'nope', week: 15, dayOfWeek: 6, startPeriod: 3);
+      const noClassWeek = WeekCourseOverride(
+          courseId: 'm1', week: 9, dayOfWeek: 6, startPeriod: 3);
+      const sameAsOriginal = WeekCourseOverride(
+          courseId: 'm1', week: 16, dayOfWeek: 1, startPeriod: 1);
+      final pruned = TimetableData.pruneWeekOverrides(
+        const [mathCourse],
+        const [keep, gone, noClassWeek, sameAsOriginal],
+      );
+      expect(pruned, [keep]);
+    });
+
+    test('序列化往返与旧数据兼容', () {
+      final data = dataWith(const [
+        WeekCourseOverride(
+            courseId: 'm1', week: 15, dayOfWeek: 6, startPeriod: 3),
+      ]);
+      final restored =
+          TimetableData.fromJson(data.toJson(), _sampleConfig());
+      expect(restored.weekCourseOverrides.single.courseId, 'm1');
+      expect(restored.weekCourseOverrides.single.dayOfWeek, 6);
+      // 旧数据没有 weekCourseOverrides 字段
+      final legacy = data.toJson()..remove('weekCourseOverrides');
+      expect(
+          TimetableData.fromJson(legacy, _sampleConfig())
+              .weekCourseOverrides,
+          isEmpty);
+    });
+  });
 }

@@ -15,6 +15,38 @@ class DayScheduleView {
   });
 }
 
+/// 当周调课例外：拖拽只改某一周的时段，不影响其他周。
+/// 以课程 id + 教学周定位；endPeriod 按原课程跨节数推导，不单独存。
+class WeekCourseOverride {
+  final String courseId;
+  final int week;
+  final int dayOfWeek; // 1..7
+  final int startPeriod;
+
+  const WeekCourseOverride({
+    required this.courseId,
+    required this.week,
+    required this.dayOfWeek,
+    required this.startPeriod,
+  });
+
+  factory WeekCourseOverride.fromJson(Map<String, dynamic> json) {
+    return WeekCourseOverride(
+      courseId: json['courseId'] as String? ?? '',
+      week: (json['week'] as num?)?.toInt() ?? 0,
+      dayOfWeek: (json['dayOfWeek'] as num?)?.toInt() ?? 1,
+      startPeriod: (json['startPeriod'] as num?)?.toInt() ?? 1,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'courseId': courseId,
+        'week': week,
+        'dayOfWeek': dayOfWeek,
+        'startPeriod': startPeriod,
+      };
+}
+
 class TimetableData {
   final String semesterName;
   final String semesterStartMonday; // YYYY-MM-DD
@@ -26,6 +58,9 @@ class TimetableData {
   /// Course names marked as 免听 (exempt from attendance). All slots of these
   /// courses stay hidden across future refreshes and receive no reminders.
   final List<String> exemptCourseNames;
+
+  /// 当周调课例外（拖拽改课只影响当周）。旧数据无此字段时默认空。
+  final List<WeekCourseOverride> weekCourseOverrides;
 
   // User preferences
   final String campusId; // 'xinghu' | 'dawang'
@@ -46,6 +81,7 @@ class TimetableData {
     required this.courses,
     this.unslottedCourses = const [],
     this.exemptCourseNames = const [],
+    this.weekCourseOverrides = const [],
     this.campusId = AppRemoteConfig.campusXinghu,
     this.customBellSchedules = const {},
     this.reminderEnabled = true,
@@ -104,11 +140,75 @@ class TimetableData {
     return startMondayDate.add(Duration(days: (week - 1) * 7 + (dayOfWeek - 1)));
   }
 
+  WeekCourseOverride? weekOverrideFor(String courseId, int week) {
+    for (final o in weekCourseOverrides) {
+      if (o.courseId == courseId && o.week == week) return o;
+    }
+    return null;
+  }
+
+  /// 课程在某一周的实际位置：有当周例外且该周本来有课时套用例外，
+  /// 其它周原样返回。周视图/今日/小组件/提醒统一走这里。
+  CourseItem effectiveCourse(CourseItem c, int week) {
+    if (!c.weeks.contains(week)) return c;
+    final o = weekOverrideFor(c.id, week);
+    if (o == null) return c;
+    final span = c.endPeriod - c.startPeriod;
+    return c.copyWith(
+      dayOfWeek: o.dayOfWeek,
+      startPeriod: o.startPeriod,
+      endPeriod: o.startPeriod + span,
+    );
+  }
+
+  /// 某一周全部课程的实际位置（冲突判定按当周实际显示位置算）。
+  List<CourseItem> effectiveCoursesForWeek(int week) =>
+      courses.map((c) => effectiveCourse(c, week)).toList();
+
+  /// 写入/清除当周例外：拖回原时段清除，其余 upsert 同 courseId+week。
+  /// 返回新例外列表（纯函数，便于单测）。
+  List<WeekCourseOverride> withWeekMove({
+    required CourseItem original,
+    required int week,
+    required int dayOfWeek,
+    required int startPeriod,
+  }) {
+    final next = weekCourseOverrides
+        .where((o) => !(o.courseId == original.id && o.week == week))
+        .toList();
+    final backToOriginal =
+        dayOfWeek == original.dayOfWeek && startPeriod == original.startPeriod;
+    if (!backToOriginal) {
+      next.add(WeekCourseOverride(
+        courseId: original.id,
+        week: week,
+        dayOfWeek: dayOfWeek,
+        startPeriod: startPeriod,
+      ));
+    }
+    return next;
+  }
+
+  /// 重同步后清理失效例外：课程已不存在、该周本来没课、
+  /// 或例外位置与新原时段相同（等于没调）时丢弃，其余保留。
+  static List<WeekCourseOverride> pruneWeekOverrides(
+    List<CourseItem> courses,
+    List<WeekCourseOverride> overrides,
+  ) {
+    final byId = {for (final c in courses) c.id: c};
+    return overrides.where((o) {
+      final c = byId[o.courseId];
+      if (c == null || !c.weeks.contains(o.week)) return false;
+      return !(o.dayOfWeek == c.dayOfWeek && o.startPeriod == c.startPeriod);
+    }).toList();
+  }
+
   List<CourseItem> coursesForDate(DateTime date) {
     final week = weekNumberForDate(date);
     if (week < 1 || week > totalWeeks) return const [];
     final dow = date.weekday; // 1=Mon..7=Sun
     final list = courses
+        .map((c) => effectiveCourse(c, week))
         .where((c) =>
             !isCourseHiddenOrExempt(c) &&
             c.dayOfWeek == dow &&
@@ -173,6 +273,7 @@ class TimetableData {
     List<CourseItem>? courses,
     List<UnslottedCourse>? unslottedCourses,
     List<String>? exemptCourseNames,
+    List<WeekCourseOverride>? weekCourseOverrides,
     String? campusId,
     Map<String, List<BellPeriod>>? customBellSchedules,
     bool clearCustomBellSchedule = false,
@@ -196,6 +297,7 @@ class TimetableData {
       courses: courses ?? this.courses,
       unslottedCourses: unslottedCourses ?? this.unslottedCourses,
       exemptCourseNames: exemptCourseNames ?? this.exemptCourseNames,
+      weekCourseOverrides: weekCourseOverrides ?? this.weekCourseOverrides,
       campusId: nextCampus,
       customBellSchedules: nextSchedules,
       reminderEnabled: reminderEnabled ?? this.reminderEnabled,
@@ -249,6 +351,13 @@ class TimetableData {
       exemptCourseNames: ((json['exemptCourseNames'] as List<dynamic>?) ?? const [])
           .map((e) => e.toString())
           .toList(),
+      // 旧数据没有这个字段，默认空，不影响兼容。
+      weekCourseOverrides:
+          ((json['weekCourseOverrides'] as List<dynamic>?) ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .map(WeekCourseOverride.fromJson)
+              .where((o) => o.courseId.isNotEmpty && o.week >= 1)
+              .toList(),
       campusId: campusId,
       customBellSchedules: schedules,
       reminderEnabled: json['reminderEnabled'] as bool? ?? true,
@@ -301,6 +410,9 @@ class TimetableData {
         'courses': courses.map((e) => e.toJson()).toList(),
         'unslottedCourses': unslottedCourses.map((e) => e.toJson()).toList(),
         'exemptCourseNames': exemptCourseNames,
+        if (weekCourseOverrides.isNotEmpty)
+          'weekCourseOverrides':
+              weekCourseOverrides.map((e) => e.toJson()).toList(),
         'campusId': campusId,
         if (customBellSchedules.isNotEmpty)
           'customBellSchedules': customBellSchedules.map(

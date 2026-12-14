@@ -92,6 +92,11 @@ class AppController extends ChangeNotifier {
       totalWeeks: payload.totalWeeks ?? _data.totalWeeks,
       lastSyncedAt: DateTime.now(),
       courses: mergeResult.mergedCourses,
+      // 当周调课例外随重同步保留；课程消失/该周没课/与新原时段相同的清理。
+      weekCourseOverrides: TimetableData.pruneWeekOverrides(
+        mergeResult.mergedCourses,
+        _data.weekCourseOverrides,
+      ),
       unslottedCourses: payload.unslottedCourses,
       exemptCourseNames: nextExempt.toList()..sort(),
       hasCompletedOnboarding: true,
@@ -122,10 +127,46 @@ class AppController extends ChangeNotifier {
       }
       return c;
     }).toList();
-    _data = _data.copyWith(courses: syncedColors);
+    // 全局编辑改了时段：该课的当周例外以旧时段为基准，清掉免得错位。
+    final prev = idx >= 0 ? _data.courses[idx] : null;
+    final slotChanged = prev != null &&
+        (prev.dayOfWeek != course.dayOfWeek ||
+            prev.startPeriod != course.startPeriod ||
+            prev.endPeriod != course.endPeriod);
+    _data = _data.copyWith(
+      courses: syncedColors,
+      weekCourseOverrides: slotChanged
+          ? _data.weekCourseOverrides
+              .where((o) => o.courseId != course.id)
+              .toList()
+          : _data.weekCourseOverrides,
+    );
     await _storageService.saveTimetable(_data);
     notifyListeners();
     await _syncSideEffects();
+  }
+
+  /// 拖拽调课只改当周：写入当周例外，不动课程本身，其它周原样。
+  /// 拖回原时段清除例外。返回是否仍有例外（供提示文案区分）。
+  Future<bool> moveCourseInWeek({
+    required String courseId,
+    required int week,
+    required int dayOfWeek,
+    required int startPeriod,
+  }) async {
+    final original = _data.courses.where((c) => c.id == courseId).firstOrNull;
+    if (original == null) return false;
+    final next = _data.withWeekMove(
+      original: original,
+      week: week,
+      dayOfWeek: dayOfWeek,
+      startPeriod: startPeriod,
+    );
+    _data = _data.copyWith(weekCourseOverrides: next);
+    await _storageService.saveTimetable(_data);
+    notifyListeners();
+    await _syncSideEffects();
+    return next.any((o) => o.courseId == courseId && o.week == week);
   }
 
   Future<void> hideOrDeleteCourse(CourseItem course) async {
@@ -138,7 +179,14 @@ class AppController extends ChangeNotifier {
         list[idx] = list[idx].copyWith(isHidden: true);
       }
     }
-    _data = _data.copyWith(courses: list);
+    _data = _data.copyWith(
+      courses: list,
+      weekCourseOverrides: course.source == CourseSource.manual
+          ? _data.weekCourseOverrides
+              .where((o) => o.courseId != course.id)
+              .toList()
+          : _data.weekCourseOverrides,
+    );
     await _storageService.saveTimetable(_data);
     notifyListeners();
     await _syncSideEffects();
