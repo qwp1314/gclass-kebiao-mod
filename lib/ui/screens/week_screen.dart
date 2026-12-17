@@ -40,7 +40,24 @@ class WeekScreen extends StatefulWidget {
 class WeekScreenState extends State<WeekScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   late PageController _pageController;
-  final ScrollController _gridScrollController = ScrollController();
+  // 每周一个滚动控制器 + 记录偏移：左右滑切周时各周竖直滚动
+  // 位置各自保留，切回来不跳回顶部。单控制器只挂当前页时，
+  // 切页 detach/attach 会新建 ScrollPosition 从 0 开始。
+  final Map<int, ScrollController> _gridControllers = {};
+  static final Map<String, double> _charWidthCache = {};
+  final Map<int, double> _gridOffsets = {};
+
+  ScrollController _controllerForWeek(int week) {
+    return _gridControllers.putIfAbsent(week, () {
+      final c = ScrollController(
+          initialScrollOffset: _gridOffsets[week] ?? 0);
+      c.addListener(() {
+        if (c.hasClients) _gridOffsets[week] = c.offset;
+      });
+      return c;
+    });
+  }
+
   final GlobalKey _gridCanvasKey = GlobalKey();
   late int _selectedWeek;
   int _renderedDayCount = 5;
@@ -191,7 +208,9 @@ class WeekScreenState extends State<WeekScreen>
     _expandController.dispose();
     _settleController.dispose();
     _pageController.dispose();
-    _gridScrollController.dispose();
+    for (final c in _gridControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -212,10 +231,15 @@ class WeekScreenState extends State<WeekScreen>
         _pageController.jumpToPage(clamped - 1);
       }
     }
-    if (_gridScrollController.hasClients) {
-      final desiredTop = ((course.startPeriod - 2).clamp(0, 9)) * _rowHeight;
-      final maxExtent = _gridScrollController.position.maxScrollExtent;
-      await _gridScrollController.animateTo(
+    final desiredTop = ((course.startPeriod - 2).clamp(0, 9)) * _rowHeight;
+    _gridOffsets[clamped] = desiredTop;
+    // 切周后目标页可能下一帧才挂上控制器，等一帧再滚。
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final controller = _controllerForWeek(clamped);
+    if (controller.hasClients) {
+      final maxExtent = controller.position.maxScrollExtent;
+      await controller.animateTo(
         desiredTop.clamp(0.0, maxExtent),
         duration: const Duration(milliseconds: 180),
         curve: Curves.easeOutCubic,
@@ -465,6 +489,9 @@ class WeekScreenState extends State<WeekScreen>
           child: PageView.builder(
             controller: _pageController,
             physics: const BouncingScrollPhysics(),
+            // 预建相邻周页面，左右滑时不在滑动中途现建整页网格，
+            // 避免滑动观感卡顿。
+            allowImplicitScrolling: true,
             itemCount: widget.data.totalWeeks,
             onPageChanged: (idx) => setState(() => _selectedWeek = idx + 1),
             itemBuilder: (context, idx) =>
@@ -652,7 +679,8 @@ class WeekScreenState extends State<WeekScreen>
         ),
         Expanded(
           child: SingleChildScrollView(
-            controller: week == _selectedWeek ? _gridScrollController : null,
+            key: PageStorageKey<String>('week-grid-$week'),
+            controller: _controllerForWeek(week),
             physics: const BouncingScrollPhysics(
               parent: AlwaysScrollableScrollPhysics(),
             ),
@@ -899,8 +927,13 @@ class WeekScreenState extends State<WeekScreen>
         height: 1.26,
         decoration: TextDecoration.none,
       );
-      // 行数超上限的长课名回退整段省略号，不逐字硬塞出框。
+      // 静止状态（非缩放中）整段一个 Text：逐字渲染每卡十几个
+      // Text 组件，左右滑/竖直滚时整页重绘明显卡顿。逐字只在
+      // 展开/缩回动画期间用，起终点位置与整段排版一致不跳。
+      // 行数超上限的长课名也回退整段省略号，不逐字硬塞出框。
       if (chars.isEmpty ||
+          expandP <= 0.001 ||
+          expandP >= 0.999 ||
           wideLines.length > maxNameLines ||
           narrowLines.length > maxNameLines) {
         return SizedBox(
@@ -924,11 +957,14 @@ class WeekScreenState extends State<WeekScreen>
           balancedCharCells(primary.name, maxCharsPerLine: perNarrow);
       // 每字实际宽度（中英文混排也不散架），行内 x 按字宽累加。
       final widths = chars.map((ch) {
-        final tp = TextPainter(
-          text: TextSpan(text: ch, style: style),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        return tp.width;
+        final key = '$ch@${(nameFont * 4).round()}';
+        return _charWidthCache.putIfAbsent(key, () {
+          final tp = TextPainter(
+            text: TextSpan(text: ch, style: style),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          return tp.width;
+        });
       }).toList();
       double xOf(List<(int, int)> cells, int i) {
         var x = 0.0;
@@ -992,7 +1028,7 @@ class WeekScreenState extends State<WeekScreen>
     final shortRoom = primary.shortLocation;
     final isPulsing = _pulsingCourseId == primary.id;
 
-    final bubbleWidget = Container(
+    final bubbleContent = Container(
       // 整表缩放时布局行高按倍率补偿变矮，竖直内边距同步按比例缩，
       // 免得 1 节课的卡片内容溢出（视觉内边距恒定）。
       padding: EdgeInsets.symmetric(
@@ -1047,6 +1083,9 @@ class WeekScreenState extends State<WeekScreen>
         ],
       ),
     );
+
+    // 每卡独立重绘边界：滑动时整页不逐卡重绘。
+    final bubbleWidget = RepaintBoundary(child: bubbleContent);
 
     final isDraggingThis = _dragCourse?.id == primary.id;
     // 只有当前周、当前页的课可长按拖拽；非本周幽灵卡不拖。

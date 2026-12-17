@@ -331,7 +331,7 @@ void main() {
     Future<TestGesture> longPressCourse(
         WidgetTester tester, String name) async {
       final gesture =
-          await tester.startGesture(tester.getCenter(find.text(name[0]).first));
+          await tester.startGesture(tester.getCenter(find.text(name).first));
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
       return gesture;
@@ -370,15 +370,36 @@ void main() {
         ],
         moves: moves,
       );
-      // 逐字渲染：所有字的并集宽度仍须塞进卡内边距，不裁末字。
-      var left = double.infinity;
-      var right = 0.0;
-      for (final ch in '高等数学线性代数概率'.split('')) {
-        final r = tester.getRect(find.text(ch).first);
-        if (r.left < left) left = r.left;
-        if (r.right > right) right = r.right;
+      // 静止整段渲染：课名宽度仍须塞进卡内边距，不裁末字。
+      final nameFinder = find.text('高等数学线\n性代数概率');
+      expect(nameFinder, findsOneWidget);
+      expect(tester.getRect(nameFinder).width, lessThanOrEqualTo(51.7));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('左右滑切周后竖直滚动位置保留，不跳回顶部', (tester) async {
+      final moves = <String>[];
+      await pumpHarness(tester, courses: [course('a', 1, 1)], moves: moves);
+      double verticalPixels() {
+        final states = tester.stateList<ScrollableState>(
+            find.byWidgetPredicate((w) =>
+                w is Scrollable && w.axisDirection == AxisDirection.down));
+        return states.first.position.pixels;
       }
-      expect(right - left, lessThanOrEqualTo(51.7));
+
+      // 竖直滚下去
+      await tester.drag(
+          find.byType(SingleChildScrollView).first, const Offset(0, -320));
+      await tester.pumpAndSettle();
+      final before = verticalPixels();
+      expect(before, greaterThan(50));
+      // 左滑到下一周再右滑回来
+      await tester.fling(
+          find.byType(PageView), const Offset(-500, 0), 1200);
+      await tester.pumpAndSettle();
+      await tester.fling(find.byType(PageView), const Offset(500, 0), 1200);
+      await tester.pumpAndSettle();
+      expect(verticalPixels(), closeTo(before, 1));
       expect(tester.takeException(), isNull);
     });
 
