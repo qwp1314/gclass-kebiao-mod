@@ -28,12 +28,18 @@ AppRemoteConfig _sampleConfig() {
       totalWeeks: 20,
     ),
     bellSchedule: [
-      BellPeriod(period: 1, label: '第1节', section: '上午', start: '08:00', end: '08:45'),
-      BellPeriod(period: 2, label: '第2节', section: '上午', start: '08:55', end: '09:40'),
-      BellPeriod(period: 3, label: '第3节', section: '上午', start: '10:00', end: '10:45'),
-      BellPeriod(period: 4, label: '第4节', section: '上午', start: '10:55', end: '11:40'),
-      BellPeriod(period: 5, label: '第5节', section: '下午', start: '14:30', end: '15:15'),
-      BellPeriod(period: 6, label: '第6节', section: '下午', start: '15:25', end: '16:10'),
+      BellPeriod(
+          period: 1, label: '第1节', section: '上午', start: '08:00', end: '08:45'),
+      BellPeriod(
+          period: 2, label: '第2节', section: '上午', start: '08:55', end: '09:40'),
+      BellPeriod(
+          period: 3, label: '第3节', section: '上午', start: '10:00', end: '10:45'),
+      BellPeriod(
+          period: 4, label: '第4节', section: '上午', start: '10:55', end: '11:40'),
+      BellPeriod(
+          period: 5, label: '第5节', section: '下午', start: '14:30', end: '15:15'),
+      BellPeriod(
+          period: 6, label: '第6节', section: '下午', start: '15:25', end: '16:10'),
     ],
   );
 }
@@ -87,19 +93,23 @@ void main() {
       );
 
       // Monday 08:30 -> still ongoing, should show Monday
-      final morning = data.resolvePrimaryDay(DateTime(2026, 11, 30, 8, 30), config);
+      final morning =
+          data.resolvePrimaryDay(DateTime(2026, 11, 30, 8, 30), config);
       expect(morning.isTomorrowPreview, isFalse);
       expect(morning.courses.first.name, '前端开发技术');
 
       // Monday 11:00 -> Monday's 1-2 class ended at 09:40, auto preview Tuesday!
-      final afterClass = data.resolvePrimaryDay(DateTime(2026, 11, 30, 11, 0), config);
+      final afterClass =
+          data.resolvePrimaryDay(DateTime(2026, 11, 30, 11, 0), config);
       expect(afterClass.isTomorrowPreview, isTrue);
       expect(afterClass.courses.first.name, '马克思主义基本原理');
     });
   });
 
   group('MergeService smart merge', () {
-    test('preserves manual courses and user-edited synced courses while detecting conflict', () {
+    test(
+        'preserves manual courses and user-edited synced courses while detecting conflict',
+        () {
       final syncedOriginal = CourseItem.fromParserJson({
         'name': '大学英语（三）',
         'teacher': '赵老师',
@@ -139,7 +149,8 @@ void main() {
       expect(result.mergedCourses.length, 2);
 
       // User's edited classroom on the synced course MUST survive refresh
-      final keptSynced = result.mergedCourses.firstWhere((c) => c.id == syncedOriginal.id);
+      final keptSynced =
+          result.mergedCourses.firstWhere((c) => c.id == syncedOriginal.id);
       expect(keptSynced.location, '临时换到明辨楼101');
 
       // Overlap on week 14 between manualAudit and syncedOriginal detected!
@@ -164,7 +175,9 @@ void main() {
       expect(dataWithExempt.coursesForDate(DateTime(2026, 12, 4)), isEmpty);
     });
 
-    test('assigns distinct colors to different course names and identical color to same course name', () {
+    test(
+        'assigns distinct colors to different course names and identical color to same course name',
+        () {
       const js1 = CourseItem(
         id: 'js1',
         name: '前端开发技术（JsJq）',
@@ -210,7 +223,9 @@ void main() {
   });
 
   group('Campus bell schedule switching & custom override', () {
-    test('switches cleanly between Xinghu and Dawang official bell schedules and supports custom override', () {
+    test(
+        'switches cleanly between Xinghu and Dawang official bell schedules and supports custom override',
+        () {
       final base = _sampleConfig();
 
       final xinghu = base.withEffectiveBellSchedule(
@@ -259,8 +274,7 @@ void main() {
     );
     // 2026-08-31 为第 1 周周一：第 15 周周一 12-07，周六 12-12；
     // 第 16 周周一 12-14。
-    TimetableData dataWith(List<WeekCourseOverride> overrides) =>
-        TimetableData(
+    TimetableData dataWith(List<WeekCourseOverride> overrides) => TimetableData(
           semesterName: 'test',
           semesterStartMonday: '2026-08-31',
           totalWeeks: 20,
@@ -310,20 +324,73 @@ void main() {
       expect(pruned, [keep]);
     });
 
+    test('非法例外不写入、解析与重同步时丢弃，重复只留一条', () {
+      final base = dataWith(const []);
+      // 该周没课 / 星期越界 / 节次非法：原样返回，不产生例外。
+      expect(
+          base.withWeekMove(
+              original: mathCourse, week: 9, dayOfWeek: 6, startPeriod: 3),
+          isEmpty);
+      expect(
+          base.withWeekMove(
+              original: mathCourse, week: 15, dayOfWeek: 8, startPeriod: 3),
+          isEmpty);
+      expect(
+          base.withWeekMove(
+              original: mathCourse, week: 15, dayOfWeek: 6, startPeriod: 0),
+          isEmpty);
+      // 存储里混入非法/重复例外：解析后只剩合法第一条，
+      // 课程不会因 day=8 从该周所有视图消失。
+      final dirty = dataWith(const []).toJson()
+        ..['weekCourseOverrides'] = [
+          {
+            'courseId': 'm1',
+            'week': 15,
+            'dayOfWeek': 8,
+            'startPeriod': 3,
+          },
+          {
+            'courseId': 'm1',
+            'week': 15,
+            'dayOfWeek': 6,
+            'startPeriod': 3,
+          },
+          {
+            'courseId': 'm1',
+            'week': 15,
+            'dayOfWeek': 7,
+            'startPeriod': 5,
+          },
+        ];
+      final restored = TimetableData.fromJson(dirty, _sampleConfig());
+      expect(restored.weekCourseOverrides.single.dayOfWeek, 6);
+      expect(restored.coursesForDate(DateTime(2026, 12, 12)), isNotEmpty);
+      final pruned = TimetableData.pruneWeekOverrides(
+        const [mathCourse],
+        const [
+          WeekCourseOverride(
+              courseId: 'm1', week: 15, dayOfWeek: 0, startPeriod: 3),
+          WeekCourseOverride(
+              courseId: 'm1', week: 15, dayOfWeek: 6, startPeriod: 3),
+          WeekCourseOverride(
+              courseId: 'm1', week: 15, dayOfWeek: 7, startPeriod: 5),
+        ],
+      );
+      expect(pruned.single.dayOfWeek, 6);
+    });
+
     test('序列化往返与旧数据兼容', () {
       final data = dataWith(const [
         WeekCourseOverride(
             courseId: 'm1', week: 15, dayOfWeek: 6, startPeriod: 3),
       ]);
-      final restored =
-          TimetableData.fromJson(data.toJson(), _sampleConfig());
+      final restored = TimetableData.fromJson(data.toJson(), _sampleConfig());
       expect(restored.weekCourseOverrides.single.courseId, 'm1');
       expect(restored.weekCourseOverrides.single.dayOfWeek, 6);
       // 旧数据没有 weekCourseOverrides 字段
       final legacy = data.toJson()..remove('weekCourseOverrides');
       expect(
-          TimetableData.fromJson(legacy, _sampleConfig())
-              .weekCourseOverrides,
+          TimetableData.fromJson(legacy, _sampleConfig()).weekCourseOverrides,
           isEmpty);
     });
   });

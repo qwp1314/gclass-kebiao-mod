@@ -20,9 +20,11 @@ class StorageService {
     }
   }
 
-  Future<void> saveTimetable(TimetableData data) async {
+  /// 返回是否真落盘：setString 失败返回 false 而不抛错，
+  /// 调用方需要区分时必须看返回值，不能默认成功。
+  Future<bool> saveTimetable(TimetableData data) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_timetableKey, jsonEncode(data.toJson()));
+    return prefs.setString(_timetableKey, jsonEncode(data.toJson()));
   }
 
   Future<void> clearTimetable() async {

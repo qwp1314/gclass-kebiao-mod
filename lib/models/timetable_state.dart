@@ -137,7 +137,8 @@ class TimetableData {
   }
 
   DateTime dateForWeekAndDay(int week, int dayOfWeek) {
-    return startMondayDate.add(Duration(days: (week - 1) * 7 + (dayOfWeek - 1)));
+    return startMondayDate
+        .add(Duration(days: (week - 1) * 7 + (dayOfWeek - 1)));
   }
 
   WeekCourseOverride? weekOverrideFor(String courseId, int week) {
@@ -173,6 +174,15 @@ class TimetableData {
     required int dayOfWeek,
     required int startPeriod,
   }) {
+    // 非法落点不写入：day 超出 1..7 的例外会让该周课程从
+    // 今日/小组件/周视图全部消失且拖不回来；该周本来没课
+    // 的例外同样无意义（周次编辑后还会"复活"）。
+    if (!original.weeks.contains(week) ||
+        dayOfWeek < 1 ||
+        dayOfWeek > 7 ||
+        startPeriod < 1) {
+      return weekCourseOverrides;
+    }
     final next = weekCourseOverrides
         .where((o) => !(o.courseId == original.id && o.week == week))
         .toList();
@@ -196,9 +206,15 @@ class TimetableData {
     List<WeekCourseOverride> overrides,
   ) {
     final byId = {for (final c in courses) c.id: c};
+    final seen = <String>{};
     return overrides.where((o) {
       final c = byId[o.courseId];
       if (c == null || !c.weeks.contains(o.week)) return false;
+      if (o.dayOfWeek < 1 || o.dayOfWeek > 7 || o.startPeriod < 1) {
+        return false;
+      }
+      // 同 courseId+week 重复例外只留第一条（与当前显示一致）。
+      if (!seen.add('${o.courseId}@${o.week}')) return false;
       return !(o.dayOfWeek == c.dayOfWeek && o.startPeriod == c.startPeriod);
     }).toList();
   }
@@ -334,7 +350,8 @@ class TimetableData {
         ((json['unslottedCourses'] as List<dynamic>?) ?? const [])
             .map((e) => UnslottedCourse.fromJson(e as Map<String, dynamic>))
             .toList();
-    final campusId = json['campusId'] as String? ?? AppRemoteConfig.campusXinghu;
+    final campusId =
+        json['campusId'] as String? ?? AppRemoteConfig.campusXinghu;
     final schedules = _parseCustomSchedules(json, campusId);
     return TimetableData(
       semesterName: json['semesterName'] as String? ??
@@ -348,16 +365,12 @@ class TimetableData {
           : null,
       courses: parsedCourses,
       unslottedCourses: parsedUnslotted,
-      exemptCourseNames: ((json['exemptCourseNames'] as List<dynamic>?) ?? const [])
-          .map((e) => e.toString())
-          .toList(),
-      // 旧数据没有这个字段，默认空，不影响兼容。
-      weekCourseOverrides:
-          ((json['weekCourseOverrides'] as List<dynamic>?) ?? const [])
-              .whereType<Map<String, dynamic>>()
-              .map(WeekCourseOverride.fromJson)
-              .where((o) => o.courseId.isNotEmpty && o.week >= 1)
+      exemptCourseNames:
+          ((json['exemptCourseNames'] as List<dynamic>?) ?? const [])
+              .map((e) => e.toString())
               .toList(),
+      // 旧数据没有这个字段，默认空，不影响兼容。
+      weekCourseOverrides: _parseWeekOverrides(json['weekCourseOverrides']),
       campusId: campusId,
       customBellSchedules: schedules,
       reminderEnabled: json['reminderEnabled'] as bool? ?? true,
@@ -370,6 +383,23 @@ class TimetableData {
       hasCompletedOnboarding: json['hasCompletedOnboarding'] as bool? ??
           (parsedCourses.isNotEmpty || parsedUnslotted.isNotEmpty),
     );
+  }
+
+  /// 解析当周例外：非法星期/节次直接丢弃（否则该周课程会从
+  /// 所有视图消失且拖不回来），同 courseId+week 只留第一条。
+  static List<WeekCourseOverride> _parseWeekOverrides(dynamic raw) {
+    final seen = <String>{};
+    return ((raw as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(WeekCourseOverride.fromJson)
+        .where((o) =>
+            o.courseId.isNotEmpty &&
+            o.week >= 1 &&
+            o.dayOfWeek >= 1 &&
+            o.dayOfWeek <= 7 &&
+            o.startPeriod >= 1 &&
+            seen.add('${o.courseId}@${o.week}'))
+        .toList();
   }
 
   /// 兼容旧数据：老的全局 `customBellSchedule` 归到当时所在校区

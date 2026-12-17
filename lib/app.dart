@@ -127,12 +127,15 @@ class AppController extends ChangeNotifier {
       }
       return c;
     }).toList();
-    // 全局编辑改了时段：该课的当周例外以旧时段为基准，清掉免得错位。
+    // 全局编辑改了时段或周次：该课的当周例外以旧时段/旧周次为
+    // 基准，清掉免得错位或删周再加回来时旧调课"复活"。
     final prev = idx >= 0 ? _data.courses[idx] : null;
     final slotChanged = prev != null &&
         (prev.dayOfWeek != course.dayOfWeek ||
             prev.startPeriod != course.startPeriod ||
-            prev.endPeriod != course.endPeriod);
+            prev.endPeriod != course.endPeriod ||
+            prev.weeks.length != course.weeks.length ||
+            !prev.weeks.toSet().containsAll(course.weeks));
     _data = _data.copyWith(
       courses: syncedColors,
       weekCourseOverrides: slotChanged
@@ -162,10 +165,22 @@ class AppController extends ChangeNotifier {
       dayOfWeek: dayOfWeek,
       startPeriod: startPeriod,
     );
-    _data = _data.copyWith(weekCourseOverrides: next);
-    await _storageService.saveTimetable(_data);
+    // 先落盘再改内存：保存失败时内存与界面保持原时段，
+    // 不会出现"提示失败、下次刷新却已移动"的半成品状态。
+    final nextData = _data.copyWith(weekCourseOverrides: next);
+    // setString 失败返回 false 不抛错：不查返回值会误报保存成功，
+    // 界面显示已移动、重启后却恢复原时段。
+    final persisted = await _storageService.saveTimetable(nextData);
+    if (!persisted) {
+      throw StateError('课表落盘失败');
+    }
+    _data = nextData;
     notifyListeners();
-    await _syncSideEffects();
+    // 小组件/提醒同步失败不算保存失败：课表已落盘并显示，
+    // 不能让上层误报"保存失败已恢复"。
+    try {
+      await _syncSideEffects();
+    } catch (_) {}
     return next.any((o) => o.courseId == courseId && o.week == week);
   }
 
@@ -201,9 +216,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> unexemptCourseByName(String courseName) async {
-    final next = _data.exemptCourseNames
-        .where((n) => n != courseName)
-        .toList();
+    final next = _data.exemptCourseNames.where((n) => n != courseName).toList();
     final updatedCourses = _data.courses
         .map((c) => c.name == courseName ? c.copyWith(isHidden: false) : c)
         .toList();

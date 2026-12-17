@@ -37,7 +37,8 @@ class WeekScreen extends StatefulWidget {
   State<WeekScreen> createState() => WeekScreenState();
 }
 
-class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
+class WeekScreenState extends State<WeekScreen>
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late PageController _pageController;
   final ScrollController _gridScrollController = ScrollController();
   final GlobalKey _gridCanvasKey = GlobalKey();
@@ -51,6 +52,10 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
 
   // ---- 长按拖拽改课（velocity-drag 风格）----
   CourseItem? _dragCourse;
+
+  /// 拖起那一刻的周次：冲突判定与保存全程用它，不用当时的
+  /// _selectedWeek——松手吸附期间切周不能把例外写到别的周。
+  int _dragWeek = 1;
   int _dragDayCount = 5;
   int _dragMaxPeriod = 10;
   double _dragColWidth = 0;
@@ -60,6 +65,13 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
   bool _dragConflict = false;
   bool _dragSettling = false;
   OverlayEntry? _dragOverlay;
+
+  /// 拖拽+吸附期间的全屏透明 barrier：挡住第二根手指点切周按钮、
+  /// 周次选择器、其它卡和底部 tab。否则吸附 380ms 内切周会把例外
+  /// 写错周，切 tab 会让 TickerMode 冻结吸附动画、保存不发生、
+  /// 浮动卡糊在单日页上。主手指的长按识别器在 barrier 插入前已
+  /// 接管该 pointer，move/end 不受影响。
+  OverlayEntry? _dragBarrier;
   Timer? _velocityDecayTimer;
   DateTime? _lastMoveAt;
   Offset _lastFingerPos = Offset.zero;
@@ -92,6 +104,7 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _selectedWeek = _currentRealWeek;
     _pageController = PageController(initialPage: _selectedWeek - 1);
     _settleController = AnimationController(
@@ -145,9 +158,34 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
   }
 
   @override
+
+  /// 拖拽中途旋转/尺寸变化：浮动卡中心是全局坐标、落点是旧几何算的，
+  /// 不重算的话松手会保存到手指早已不在的那一格。等新尺寸布局完成
+  /// （下一帧）按当前中心与新网格几何重算落点与列宽。
+  @override
+  void didChangeMetrics() {
+    if (_dragCourse == null || _dragSettling || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _dragCourse == null || _dragSettling) return;
+      final box = _canvasBox;
+      if (box != null && box.hasSize) {
+        _dragColWidth = box.size.width /
+            _dragDayCount *
+            (_dragExpandedWeekend ? _wholeScale : 1.0);
+      }
+      _updateDragTarget();
+      _dragOverlay?.markNeedsBuild();
+    });
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _velocityDecayTimer?.cancel();
+    _dragBarrier?.remove();
+    _dragBarrier = null;
     _dragOverlay?.remove();
+    _dragOverlay = null;
     _textRevealController.dispose();
     _growController.dispose();
     _expandController.dispose();
@@ -537,69 +575,73 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
                   SizedBox(
                     width: gridWidth,
                     height: headerHeight,
+                    // 星期栏不进整表 Transform：列宽按视觉宽度排、
+                    // 超出部分裁掉，字号高度全程恒定。之前在
+                    // Transform 里靠除以倍率补偿，字号/行高取整
+                    // 会让星期栏上下跳动。
                     child: ClipRect(
-                      child: Transform.scale(
-                        scale: scale,
-                        alignment: Alignment.topLeft,
-                        child: SizedBox(
-                          width: gridWidth,
-                          // 布局高度除以倍率补偿，表头视觉高度恒定不跳。
-                          height: headerHeight / scale,
-                          child: Row(
-                            children: List.generate(renderDayCount, (i) {
-                              final dow = i + 1;
-                              final date =
-                                  widget.data.dateForWeekAndDay(week, dow);
-                              final isToday = date.year == now.year &&
-                                  date.month == now.month &&
-                                  date.day == now.day;
-                              return SizedBox(
-                                width: gridWidth / renderDayCount,
-                                child: Container(
-                                  margin:
-                                      const EdgeInsets.symmetric(horizontal: 2),
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 4),
-                                  decoration: isToday
-                                      ? BoxDecoration(
-                                          color: scheme.primary,
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        )
-                                      : null,
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        '周${_weekdays[dow]}',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: isToday
-                                              ? FontWeight.w600
-                                              : FontWeight.w500,
-                                          color: isToday
-                                              ? scheme.onPrimary
-                                              : scheme.onSurface,
-                                        ),
-                                      ),
-                                      Text(
-                                        '${date.day}',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: isToday
-                                              ? scheme.onPrimary
-                                                  .withValues(alpha: 0.8)
-                                              : scheme.onSurfaceVariant,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.clip,
-                                      ),
-                                    ],
+                      child: Stack(
+                        clipBehavior: Clip.hardEdge,
+                        children: List.generate(renderDayCount, (i) {
+                          final dow = i + 1;
+                          final date =
+                              widget.data.dateForWeekAndDay(week, dow);
+                          final isToday = date.year == now.year &&
+                              date.month == now.month &&
+                              date.day == now.day;
+                          return Positioned(
+                            left: i * gridWidth / renderDayCount * scale,
+                            width: gridWidth / renderDayCount * scale,
+                            height: headerHeight,
+                            child: Container(
+                              margin:
+                                  const EdgeInsets.symmetric(horizontal: 2),
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 4),
+                              decoration: isToday
+                                  ? BoxDecoration(
+                                      color: scheme.primary,
+                                      borderRadius: BorderRadius.circular(10),
+                                    )
+                                  : null,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    '周${_weekdays[dow]}',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      height: 1.15,
+                                      fontWeight: isToday
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                      color: isToday
+                                          ? scheme.onPrimary
+                                          : scheme.onSurface,
+                                    ),
+                                    maxLines: 1,
+                                    softWrap: false,
                                   ),
-                                ),
-                              );
-                            }),
-                          ),
-                        ),
+                                  Text(
+                                    '${date.day}',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      height: 1.15,
+                                      color: isToday
+                                          ? scheme.onPrimary
+                                              .withValues(alpha: 0.8)
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.clip,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
                       ),
                     ),
                   ),
@@ -734,6 +776,8 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
                                       dayCount: baseDayCount,
                                       maxPeriod: maxPeriod,
                                       rowHeight: layoutRowHeight,
+                                      gridScale: scale,
+                                      baseColWidth: gridWidth / baseDayCount,
                                     ),
                                   ),
 
@@ -749,6 +793,8 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
                                       dayCount: baseDayCount,
                                       maxPeriod: maxPeriod,
                                       rowHeight: layoutRowHeight,
+                                      gridScale: scale,
+                                      baseColWidth: gridWidth / baseDayCount,
                                     ),
                                   ),
 
@@ -785,6 +831,8 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
     required int dayCount,
     required int maxPeriod,
     double rowHeight = _rowHeight,
+    double gridScale = 1.0,
+    double? baseColWidth,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = CoursePalette.of(primary.colorIndex);
@@ -793,7 +841,6 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
     final height = span * rowHeight - 6;
     final left = (primary.dayOfWeek - 1) * colWidth + 2.5;
     final width = colWidth - 5;
-
     final bgColor = isCurrentWeek
         ? (isDark ? palette.bgDark : palette.bgLight)
         : AppColors.surfaceAlt(context);
@@ -804,15 +851,155 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
             .onSurfaceVariant
             .withValues(alpha: 0.55);
 
+    // 整表缩放时文字平滑调整：视觉字号随视觉列宽连续变化，
+    // 布局字号再除以缩放倍率抵消 Transform，拖起瞬间不跳大、
+    // 展开过程连续变小。换行按视觉宽度算每行字数，字数变化时
+    // 每字在宽/窄排版位置之间平滑滑过去，不突然重排；文字始终裁在卡内。
+    final scale = gridScale <= 0 ? 1.0 : gridScale;
+    final visualColWidth = colWidth * scale;
+    final baseCol = baseColWidth ?? visualColWidth;
+    final nameVisualFont = smoothCardVisualFontSize(
+        baseFontSize: 11, visualColWidth: visualColWidth, baseColWidth: baseCol);
+    final roomVisualFont = smoothCardVisualFontSize(
+        baseFontSize: 9.5, visualColWidth: visualColWidth, baseColWidth: baseCol);
+    final nameFont = nameVisualFont / scale;
+    final roomFont = roomVisualFont / scale;
+    final maxNameLines = span >= 3 ? 4 : 3;
+    // 卡内可用布局宽度：卡宽减左右内边距（6/scale 两侧）。
+    final innerLayoutWidth = math.max(0.0, width - 12 / scale);
+    // 逐字平滑移动：宽排版（五列）与窄排版（七列）各算一份
+    // 每字格子位置，展开进度驱动每个字滑向新位置（带错峰），
+    // 不再两种排版交叉淡入、位置突然重排。
+    var perWide = ((baseCol - 17) / 11).round().clamp(2, 8);
+    final narrowCol = baseCol * 5 / 7;
+    final narrowFont = smoothCardVisualFontSize(
+        baseFontSize: 11, visualColWidth: narrowCol, baseColWidth: baseCol);
+    var perNarrow = ((narrowCol - 17) / narrowFont).round().clamp(2, 8);
+    // 窄排版行数不能超上限，否则长课名展开中途回退整段省略号会跳变；
+    // 每行字数至少够把课名塞进 maxNameLines 行，超宽靠等比缩。
+    final nameLen = primary.name.trim().runes.length;
+    final minPer = (nameLen / maxNameLines).ceil();
+    if (perNarrow < minPer) perNarrow = minPer;
+    if (perWide < minPer) perWide = minPer;
+    final expandP = baseCol <= 0
+        ? 0.0
+        : ((baseCol - visualColWidth) / (baseCol * 2 / 7)).clamp(0.0, 1.0);
+    final wideLines =
+        balancedCourseNameLines(primary.name, maxCharsPerLine: perWide);
+    final narrowLines =
+        balancedCourseNameLines(primary.name, maxCharsPerLine: perNarrow);
+    Widget nameWidget() {
+      final chars = primary.name.trim().runes
+          .map((r) => String.fromCharCode(r))
+          .toList();
+      final style = TextStyle(
+        fontSize: nameFont,
+        fontWeight: FontWeight.w600,
+        color: fgColor,
+        height: 1.26,
+        decoration: TextDecoration.none,
+      );
+      // 行数超上限的长课名回退整段省略号，不逐字硬塞出框。
+      if (chars.isEmpty ||
+          wideLines.length > maxNameLines ||
+          narrowLines.length > maxNameLines) {
+        return SizedBox(
+          width: innerLayoutWidth,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              (expandP < 0.5 ? wideLines : narrowLines).join('\n'),
+              style: style,
+              maxLines: maxNameLines,
+              overflow: TextOverflow.ellipsis,
+              softWrap: false,
+            ),
+          ),
+        );
+      }
+      final wideCells =
+          balancedCharCells(primary.name, maxCharsPerLine: perWide);
+      final narrowCells =
+          balancedCharCells(primary.name, maxCharsPerLine: perNarrow);
+      // 每字实际宽度（中英文混排也不散架），行内 x 按字宽累加。
+      final widths = chars.map((ch) {
+        final tp = TextPainter(
+          text: TextSpan(text: ch, style: style),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        return tp.width;
+      }).toList();
+      double xOf(List<(int, int)> cells, int i) {
+        var x = 0.0;
+        for (var j = 0; j < i; j++) {
+          if (cells[j].$2 == cells[i].$2) x += widths[j];
+        }
+        return x;
+      }
+
+      // 内容自然宽度取两种排版最宽一行，超卡内宽时 FittedBox
+      // 整块等比缩进去（只缩不放），末字不裁、出框不发生。
+      double rowWidth(List<(int, int)> cells) {
+        var m = 0.0;
+        for (var i = 0; i < chars.length; i++) {
+          final right = xOf(cells, i) + widths[i];
+          if (right > m) m = right;
+        }
+        return m;
+      }
+
+      final contentWidth =
+          math.max(rowWidth(wideCells), rowWidth(narrowCells)) * 1.02;
+      final lineHeight = nameFont * 1.26;
+      final heightNow = lineHeight *
+          (wideLines.length + (narrowLines.length - wideLines.length) * expandP);
+      final n = chars.length;
+      return SizedBox(
+        width: innerLayoutWidth,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: contentWidth,
+            height: heightNow,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                for (var i = 0; i < n; i++)
+                  Positioned(
+                    left: () {
+                      final pp = charMoveProgress(expandP, i, n);
+                      return xOf(wideCells, i) +
+                          (xOf(narrowCells, i) - xOf(wideCells, i)) * pp;
+                    }(),
+                    top: () {
+                      final pp = charMoveProgress(expandP, i, n);
+                      return (wideCells[i].$2 +
+                              (narrowCells[i].$2 - wideCells[i].$2) * pp) *
+                          lineHeight;
+                    }(),
+                    child: Text(chars[i], style: style, softWrap: false),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final extraCount = group.length - 1;
     final shortRoom = primary.shortLocation;
     final isPulsing = _pulsingCourseId == primary.id;
 
     final bubbleWidget = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+      // 整表缩放时布局行高按倍率补偿变矮，竖直内边距同步按比例缩，
+      // 免得 1 节课的卡片内容溢出（视觉内边距恒定）。
+      padding: EdgeInsets.symmetric(
+          horizontal: 6 / scale, vertical: 7 * rowHeight / _rowHeight),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(15 / scale),
         border:
             isPulsing ? Border.all(color: palette.accent, width: 1.6) : null,
       ),
@@ -822,22 +1009,12 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                primary.name,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: fgColor,
-                  height: 1.26,
-                ),
-                maxLines: span >= 3 ? 4 : 3,
-                overflow: TextOverflow.ellipsis,
-              ),
+              ClipRect(child: nameWidget()),
               if (shortRoom.isNotEmpty)
                 Text(
                   shortRoom,
                   style: TextStyle(
-                    fontSize: 9.5,
+                    fontSize: roomFont,
                     fontWeight: FontWeight.w500,
                     color: fgColor.withValues(alpha: 0.78),
                     height: 1.2,
@@ -881,6 +1058,11 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
         (_dragCourse == null || isDraggingThis);
 
     return Positioned(
+      // 必须带 key：拖拽中途 Stack 里插入新卡（加课飞入动画结束、
+      // 当前时间线出现）时，无 key 元素按顺序复用，长按识别器会
+      // 串到别的卡上，后续 move/end 丢失、拖拽与 barrier 卡死。
+      key: ValueKey(
+          'bubble-$week-${isCurrentWeek ? 1 : 0}-${primary.dayOfWeek}-${primary.startPeriod}-${primary.id}'),
       top: top,
       left: left,
       width: width,
@@ -895,7 +1077,7 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
         // （移动超限会取消长按，手势归还 PageView/ScrollView）。
         onLongPressStart: canDrag
             ? (d) => _startDrag(primary, d.globalPosition,
-                dayCount: dayCount, maxPeriod: maxPeriod)
+                week: week, dayCount: dayCount, maxPeriod: maxPeriod)
             : null,
         // move/end/cancel 再按课程 id 守一层：只认正在拖的这张卡，
         // 其它卡的手势事件绝不驱动当前拖拽。
@@ -942,21 +1124,22 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// 拖拽时原格留空位占位。
+  /// 拖拽时原格留虚线空位占位。
   Widget _buildDragPlaceholder(BuildContext context, CoursePalette palette) {
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(
-          color: palette.accent.withValues(alpha: 0.45),
-          width: 1.2,
-        ),
+    return CustomPaint(
+      painter: _DashedRoundedRectPainter(
+        color: palette.accent.withValues(alpha: 0.55),
       ),
-      child: Icon(
-        Icons.drag_indicator_rounded,
-        size: 18,
-        color: palette.accent.withValues(alpha: 0.6),
+      child: Container(
+        decoration: BoxDecoration(
+          color: palette.accent.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(15),
+        ),
+        child: Icon(
+          Icons.drag_indicator_rounded,
+          size: 18,
+          color: palette.accent.withValues(alpha: 0.6),
+        ),
       ),
     );
   }
@@ -970,6 +1153,7 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
     final color =
         _dragConflict ? const Color(0xFFE5484D) : AppColors.accent(context);
     return Positioned(
+      key: const ValueKey('drag-highlight'),
       top: (target.startPeriod - 1) * rowHeight + 3,
       left: (target.dayOfWeek - 1) * colWidth + 2.5,
       width: math.max(0.0, colWidth - 5),
@@ -1019,6 +1203,7 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
   void _startDrag(
     CourseItem course,
     Offset globalPosition, {
+    required int week,
     required int dayCount,
     required int maxPeriod,
   }) {
@@ -1026,6 +1211,7 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
     final box = _canvasBox;
     if (box == null || !box.hasSize) return;
     HapticFeedback.mediumImpact();
+    _dragWeek = week;
     _dragMaxPeriod = maxPeriod;
     _dragVelocity = Offset.zero;
     _lastMoveAt = DateTime.now();
@@ -1060,7 +1246,18 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
     _growController.value = 0;
     _updateDragTarget();
     setState(() {});
-    _dragOverlay = OverlayEntry(builder: (_) => _buildFloatingCard());
+    // barrier 先插入、浮动卡在其上：第二指点不到界面任何按钮，
+    // 拖拽与吸附期间周次/tab 都切不了，保存周次与动画不被打断。
+    _dragBarrier = OverlayEntry(
+      builder: (_) => const ModalBarrier(
+        dismissible: false,
+        color: Colors.transparent,
+      ),
+    );
+    Overlay.of(context).insert(_dragBarrier!);
+    // 用 overlay 自己的 context 取主题：拖拽中途系统切换深浅色时
+    // 浮动卡跟随新主题，不停留在旧配色。
+    _dragOverlay = OverlayEntry(builder: (ctx) => _buildFloatingCard(ctx));
     Overlay.of(context).insert(_dragOverlay!);
     // 课名文字高斯模糊浮现：sigma 12→0 加淡入，约 600ms；
     // 同时从原卡尺寸 spring 放大，Q 弹不生硬。
@@ -1117,12 +1314,12 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
     );
     final conflict = target != null &&
         weekDragHasConflict(
-          // 冲突按当周实际显示位置算（套当周例外），只看当周有课的。
-          courses: widget.data.effectiveCoursesForWeek(_selectedWeek),
+          // 冲突按拖起那一周的实际显示位置算（套当周例外）。
+          courses: widget.data.effectiveCoursesForWeek(_dragWeek),
           dragged: _dragCourse!,
           target: target,
           isHiddenOrExempt: widget.data.isCourseHiddenOrExempt,
-          week: _selectedWeek,
+          week: _dragWeek,
         );
     if (target != _dragTarget || conflict != _dragConflict) {
       _dragTarget = target;
@@ -1183,23 +1380,62 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
       anim.addListener(tick);
       _settleController.reset();
       try {
-        await _settleController.forward();
+        // 兜底：ticker 被 mute（切 tab 已被 barrier 挡住，但退后台
+        // 同样会冻结）时 forward 永不返回，保存不能跟着卡死；
+        // 超时就先落盘清状态，动画恢复后自行播完无副作用。
+        await _settleController.forward().timeout(
+              const Duration(milliseconds: 900),
+              onTimeout: () {},
+            );
+      } catch (_) {
+        // 吸附中途页面被 dispose 时 ticker 被取消、forward 抛错：
+        // 不能让异常吞掉保存与清状态，落盘照常走完。
       } finally {
         anim.removeListener(tick);
         // CurvedAnimation 会挂在 controller 上，不释放每次拖拽漏一个。
         curved.dispose();
       }
     }
-    if (!mounted) return;
+    // 不因 !mounted 提前返回：页面已移除时保存仍要落盘，
+    // _clearDrag 内部已对控制器/setState 做 mounted 守卫。
+    // 唯一周末课拖回工作日：保存后网格从 7 列变 5 列，若不预置展开
+    // 进度，保存通知重建的瞬间整表瞬间跳变（与拖到周末保持 7 列
+    // 不对称）。先把展开进度置 1 并标记展开，保存后重建仍是 7 列
+    // 布局，随后 _clearDrag 动画缩回 5 列；保存失败时网格仍是
+    // 7 列，缩回动画不产生视觉变化。
+    if (save &&
+        destDay < 6 &&
+        course.dayOfWeek >= 6 &&
+        !_dragExpandedWeekend &&
+        _dragDayCount == 7) {
+      final otherWeekendVisible = widget.data
+          .effectiveCoursesForWeek(_dragWeek)
+          .any((c) =>
+              c.id != course.id &&
+              c.dayOfWeek >= 6 &&
+              !widget.data.isCourseHiddenOrExempt(c) &&
+              (c.weeks.contains(_dragWeek) ||
+                  widget.data.showNonCurrentWeekInGrid));
+      if (!otherWeekendVisible) {
+        _dragExpandedWeekend = true;
+        if (mounted) _expandController.value = 1;
+      }
+    }
     var saved = false;
     if (save) {
       // 只改当周：写当周例外（拖回原时段则清除），不动课程本身，
       // 其它周原样；落盘+小组件+提醒由 controller 内含。
       try {
-        await widget.onCourseMoved(course, _selectedWeek, destDay, destStart);
+        await widget.onCourseMoved(course, _dragWeek, destDay, destStart);
         saved = true;
       } catch (_) {
-        // 保存失败不吞错到界面外：原位数据未变，清掉拖拽态即可。
+        // 保存失败不能静默：卡片已吸附到目标格又跳回原位，
+        // 不提示用户只会以为拖拽没生效。原位数据未变，清拖拽态。
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('保存失败，已恢复原时段')),
+          );
+        }
       }
     }
     // 已拖到周末且保存成功：周末有课，网格保持 7 列不缩回；
@@ -1209,6 +1445,8 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
 
   void _clearDrag({bool keepWeekend = false}) {
     _velocityDecayTimer?.cancel();
+    _dragBarrier?.remove();
+    _dragBarrier = null;
     _dragOverlay?.remove();
     _dragOverlay = null;
     _dragCourse = null;
@@ -1216,14 +1454,18 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
     _dragConflict = false;
     _dragSettling = false;
     _dragVelocity = Offset.zero;
-    _textRevealController.value = 0;
-    _growController.value = 0;
+    // 保存等待期间页面可能已被 dispose（控制器已释放），
+    // 此时只清字段，不能再碰控制器。
+    if (mounted) {
+      _textRevealController.value = 0;
+      _growController.value = 0;
+    }
     if (_dragExpandedWeekend) {
       _dragExpandedWeekend = false;
       if (keepWeekend) {
         // 保存后周末有课、网格本就是 7 列，展开进度归零不影响显示，
         // 免得日后周末课没了、回 5 列时误判已展开。
-        _expandController.value = 0;
+        if (mounted) _expandController.value = 0;
       } else if (mounted) {
         // 浮动卡已消失，网格动画缩回周一~周五。
         _animateExpandTo(0);
@@ -1237,10 +1479,10 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
   /// 平滑放大（Q 弹），不是突然出现大卡；课名文字本身高斯
   /// 模糊浮现（sigma 12→0 加淡入），卡面实色、不是整卡毛玻璃。
   /// 冲突只用红色边框提示、不加文字；放下吸附带 squash。
-  Widget _buildFloatingCard() {
+  Widget _buildFloatingCard(BuildContext overlayContext) {
     final course = _dragCourse;
     if (course == null) return const SizedBox.shrink();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = Theme.of(overlayContext).brightness == Brightness.dark;
     final palette = CoursePalette.of(course.colorIndex);
     final span = _dragSpan;
     final targetWidth = math.min(200.0, math.max(_dragColWidth - 5, 118.0));
@@ -1357,4 +1599,39 @@ class WeekScreenState extends State<WeekScreen> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// 虚线圆角边框（原格占位）：沿圆角矩形路径按 dash/gap 切段描边。
+class _DashedRoundedRectPainter extends CustomPainter {
+  final Color color;
+
+  const _DashedRoundedRectPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const radius = 15.0;
+    const dash = 5.0;
+    const gap = 4.0;
+    final path = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+        Offset.zero & size,
+        const Radius.circular(radius),
+      ));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    for (final metric in path.computeMetrics()) {
+      var distance = 0.0;
+      while (distance < metric.length) {
+        final end = math.min(distance + dash, metric.length);
+        canvas.drawPath(metric.extractPath(distance, end), paint);
+        distance = end + gap;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedRoundedRectPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

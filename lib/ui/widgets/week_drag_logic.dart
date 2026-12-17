@@ -21,6 +21,9 @@ class WeekDragTarget {
 
 /// 按卡片中心在网格内的局部坐标算落点；中心拖出网格、
 /// 或跨节数超出节次范围时返回 null（松手回弹、不保存）。
+/// 起始节次按卡片顶边最近的格判定：跨偶数节时中心正落在
+/// 行边界上，按中心 floor 会偏一格——长按原地松手就把课
+/// 挪走一节。顶边越过首行但中心还在网格内时吸附到首行。
 /// [weekendScale] 为拖拽展开周末列的动画进度 0..1：周六/周日列宽
 /// 只有正常列宽的该比例（展开动画中列宽还没长满），落点判定
 /// 必须跟随当前实际列边界，否则动画中会跳格错位。
@@ -55,7 +58,9 @@ WeekDragTarget? weekDragTargetForCenter({
   } else {
     day = 7;
   }
-  final start = (localY / rowHeight).floor() + 1;
+  final nearestStart =
+      ((localY - span * rowHeight / 2) / rowHeight).round() + 1;
+  final start = nearestStart < 1 ? 1 : nearestStart;
   if (start + span - 1 > maxPeriod) return null;
   return WeekDragTarget(day, start);
 }
@@ -138,4 +143,46 @@ List<String> balancedCourseNameLines(
 double wholeGridScaleForProgress(double progress) {
   final p = progress.clamp(0.0, 1.08);
   return 7 / 5 - (2 / 5) * p;
+}
+
+/// 整表缩放时卡片文字的视觉字号：随视觉列宽连续变化，
+/// 五列宽时为 [baseFontSize]，七列宽时平滑变小，不跳变。
+double smoothCardVisualFontSize({
+  required double baseFontSize,
+  required double visualColWidth,
+  required double baseColWidth,
+}) {
+  if (baseColWidth <= 0 || visualColWidth <= 0) return baseFontSize;
+  final ratio = (visualColWidth / baseColWidth).clamp(0.5, 1.2);
+  return baseFontSize * math.sqrt(ratio);
+}
+
+/// 均衡换行下每个字所在的（列，行），供缩放时逐字平滑移动：
+/// 同一个字在宽/窄两种排版里的格子位置之间插值，字滑过去
+/// 而不是整段文字突然重新排列。
+List<(int, int)> balancedCharCells(String name, {int maxCharsPerLine = 4}) {
+  final lines = balancedCourseNameLines(name, maxCharsPerLine: maxCharsPerLine);
+  final cells = <(int, int)>[];
+  for (var row = 0; row < lines.length; row++) {
+    final count = lines[row].runes.length;
+    for (var col = 0; col < count; col++) {
+      cells.add((col, row));
+    }
+  }
+  return cells;
+}
+
+/// 逐字移动时第 [index] 个字（共 [count] 个）在展开进度
+/// [expandP] 下的个人进度 0..1（smoothstep 缓动、带先后错峰）。
+/// 总错峰量封顶 0.3：课名再长每个字也有至少 0.7 的进度区间
+/// 平滑滑过去，不会越长越突然、更不会错峰总量超过 1 反向乱跳。
+double charMoveProgress(double expandP, int index, int count) {
+  if (count <= 1) {
+    final p = expandP.clamp(0.0, 1.0);
+    return p * p * (3 - 2 * p);
+  }
+  final step = math.min(0.02, 0.3 / (count - 1));
+  final span = 1 - step * (count - 1);
+  final p = ((expandP - step * index) / span).clamp(0.0, 1.0);
+  return p * p * (3 - 2 * p);
 }

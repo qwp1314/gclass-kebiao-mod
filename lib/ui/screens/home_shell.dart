@@ -458,8 +458,8 @@ class _HomeShellState extends State<HomeShell> {
                             SnackBar(
                               content: Text(
                                 hasOverride
-                                    ? '已将「${course.name}」在本周移到周${'一二三四五六日'[day - 1]}第$start节'
-                                    : '已将「${course.name}」恢复本周原时段',
+                                    ? '已将「${course.name}」在第$week周移到周${'一二三四五六日'[day - 1]}第$start节'
+                                    : '已将「${course.name}」恢复第$week周原时段',
                               ),
                             ),
                           );
