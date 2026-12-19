@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'models/app_config.dart';
 import 'models/course.dart';
+import 'models/exam.dart';
 import 'models/timetable_state.dart';
 import 'services/config_service.dart';
 import 'services/merge_service.dart';
@@ -45,7 +46,7 @@ class AppController extends ChangeNotifier {
     await _widgetService.init();
     await _notificationService.init();
     await _widgetService.syncWidgets(_data, config);
-    if (_data.hasAnyCourses &&
+    if ((_data.hasAnyCourses || _data.exams.isNotEmpty) &&
         (_data.reminderEnabled || _data.calendarReminderEnabled)) {
       await _notificationService.rescheduleAll(_data, config);
     }
@@ -85,13 +86,15 @@ class AppController extends ChangeNotifier {
       }
     }
 
+    final nextExams = _mergeSyncedExams(payload, mergeResult.mergedCourses);
     _data = _data.copyWith(
       semesterName: payload.semesterName ?? _data.semesterName,
       semesterStartMonday:
           payload.semesterStartMonday ?? _data.semesterStartMonday,
-      totalWeeks: payload.totalWeeks ?? _data.totalWeeks,
+      totalWeeks: kSemesterTotalWeeks,
       lastSyncedAt: DateTime.now(),
       courses: mergeResult.mergedCourses,
+      exams: nextExams,
       // 当周调课例外随重同步保留；课程消失/该周没课/与新原时段相同的清理。
       weekCourseOverrides: TimetableData.pruneWeekOverrides(
         mergeResult.mergedCourses,
@@ -110,6 +113,117 @@ class AppController extends ChangeNotifier {
     }
     await _syncSideEffects();
     return mergeResult;
+  }
+
+  int? _courseColorForSubject(String subject, List<CourseItem> courses) {
+    final norm = ExamItem.normalizeName(subject);
+    if (norm.isEmpty) return null;
+    for (final c in courses) {
+      if (ExamItem.normalizeName(c.name) == norm) return c.colorIndex;
+    }
+    return null;
+  }
+
+  /// 考试颜色跟课表同一套逻辑：同科目直接沿用课表颜色；否则在 10 套里
+  /// 依次取第一个未被其它考试占用的色号，保证不同考试颜色尽量不撞。
+  int resolveExamColorIndex(String subject, {int? preferred, String? ignoreId}) {
+    final matched = _courseColorForSubject(subject, _data.courses);
+    if (matched != null) return matched;
+    final used = <int>{
+      for (final e in _data.exams)
+        if (e.id != ignoreId) e.colorIndex,
+    };
+    if (preferred != null && !used.contains(preferred)) return preferred;
+    for (var i = 0; i < CoursePalette.presets.length; i++) {
+      if (!used.contains(i)) return i;
+    }
+    return CourseItem.defaultColorIndexForName(subject);
+  }
+
+  List<ExamItem> _mergeSyncedExams(
+    SyncPayload payload,
+    List<CourseItem> mergedCourses,
+  ) {
+    final prevSynced = <String, ExamItem>{
+      for (final e in _data.exams)
+        if (e.source == ExamSource.synced) e.id: e,
+    };
+    final manual = _data.exams
+        .where((e) => e.source == ExamSource.manual)
+        .map((e) {
+          if (e.colorPinned) return e;
+          final matched = _courseColorForSubject(e.subject, mergedCourses);
+          return matched != null ? e.copyWith(colorIndex: matched) : e;
+        })
+        .toList();
+    if (!payload.examsFound) {
+      // 本次没识别到教务考试页时保留上次同步到的考试，避免一次失败同步清空。
+      return [...manual, ...prevSynced.values];
+    }
+    final used = <int>{for (final e in manual) e.colorIndex};
+    final incoming = <ExamItem>[];
+    for (final raw in payload.exams) {
+      if (raw.subject.trim().isEmpty || raw.dateOnly == null) continue;
+      final prev = prevSynced[raw.id];
+      int? color;
+      if (prev != null && prev.colorPinned) {
+        color = prev.colorIndex.abs() % CoursePalette.presets.length;
+      } else {
+        color = _courseColorForSubject(raw.subject, mergedCourses);
+      }
+      if (color == null) {
+        final oldColor = prev?.colorIndex;
+        if (oldColor != null && !used.contains(oldColor)) {
+          color = oldColor;
+        } else {
+          for (var i = 0; i < CoursePalette.presets.length; i++) {
+            if (!used.contains(i)) {
+              color = i;
+              break;
+            }
+          }
+          color ??= raw.colorIndex;
+        }
+      }
+      used.add(color);
+      incoming.add(raw.copyWith(
+        colorIndex: color,
+        colorPinned: prev?.colorPinned ?? false,
+        source: ExamSource.synced,
+      ));
+    }
+    return [...manual, ...incoming];
+  }
+
+  Future<void> upsertExam(ExamItem exam) async {
+    final list = [..._data.exams];
+    final idx = list.indexWhere((e) => e.id == exam.id);
+    final color = exam.colorPinned
+        ? exam.colorIndex.abs() % CoursePalette.presets.length
+        : resolveExamColorIndex(
+            exam.subject,
+            preferred: idx >= 0 ? exam.colorIndex : null,
+            ignoreId: exam.id,
+          );
+    final next = exam.copyWith(colorIndex: color);
+    if (idx >= 0) {
+      list[idx] = next;
+    } else {
+      list.add(next);
+    }
+    _data = _data.copyWith(exams: list);
+    await _storageService.saveTimetable(_data);
+    notifyListeners();
+    await _syncSideEffects();
+  }
+
+  Future<void> deleteExam(String examId) async {
+    _data = _data.copyWith(
+      exams: _data.exams.where((e) => e.id != examId).toList(),
+    );
+    await _storageService.saveTimetable(_data);
+    notifyListeners();
+    await _syncSideEffects();
   }
 
   Future<void> upsertCourse(CourseItem course) async {

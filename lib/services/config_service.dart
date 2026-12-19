@@ -29,13 +29,14 @@ class ConfigService {
     );
   }
 
-  /// Loads cached remote parser.js if available, otherwise bundled asset parser.js.
+  /// Always uses the parser bundled with this APK.
+  /// The original app cached parser.js from arousx.fun in SharedPreferences;
+  /// that stale cache would silently shadow every parser fix shipped in the APK.
   Future<String> loadParserScript() async {
-    final prefs = await SharedPreferences.getInstance();
-    final cached = prefs.getString(_cachedParserKey);
-    if (cached != null && cached.contains('__GDBTU_PARSER__')) {
-      return cached;
-    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_cachedParserKey);
+    } catch (_) {}
     return rootBundle.loadString('assets/config/parser.js');
   }
 
@@ -65,8 +66,10 @@ class ConfigService {
               .timeout(const Duration(seconds: 6));
           if (jsRes.statusCode == 200) {
             final jsBody = utf8.decode(jsRes.bodyBytes);
+            // Never cache remote parser.js: it must always match the APK's
+            // bundled parser, otherwise new exam-sync fixes have no effect.
             if (jsBody.contains('__GDBTU_PARSER__')) {
-              await prefs.setString(_cachedParserKey, jsBody);
+              await prefs.remove(_cachedParserKey);
             }
           }
         } catch (_) {

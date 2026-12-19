@@ -245,6 +245,33 @@ class NotificationService {
         });
       }
     }
+
+    // 考试：全部未来的考试都写入系统日历（不受 21 天窗口限制），提前 1 小时提醒。
+    final exams = [...data.exams]..sort((a, b) {
+        final byDate = a.date.compareTo(b.date);
+        return byDate != 0 ? byDate : a.startTime.compareTo(b.startTime);
+      });
+    for (final exam in exams) {
+      final startDt = exam.startDateTime;
+      if (startDt == null) continue;
+      final endDt = exam.endDateTime ??
+          startDt.add(const Duration(minutes: 120));
+      if (!endDt.isAfter(now)) continue;
+      final room = exam.location.isEmpty ? '考场待定' : exam.location;
+      final descParts = <String>[];
+      final range = exam.timeRangeLabel;
+      if (range.isNotEmpty) descParts.add(range);
+      if (exam.seat.isNotEmpty) descParts.add('座位 ${exam.seat}');
+      if (exam.note.isNotEmpty) descParts.add(exam.note);
+      events.add({
+        'title': '考试：${exam.subject}',
+        'location': room,
+        'description': descParts.join(' · '),
+        'startMillis': startDt.millisecondsSinceEpoch,
+        'endMillis': endDt.millisecondsSinceEpoch,
+        'reminderMinutes': 60,
+      });
+    }
     return events;
   }
 
@@ -308,7 +335,8 @@ class NotificationService {
 
     if (_isAndroid) {
       // Engine 1: App Native Kotlin AlarmManager
-      if (data.reminderEnabled && data.hasAnyCourses) {
+      if (data.reminderEnabled &&
+          (data.hasAnyCourses || data.exams.isNotEmpty)) {
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
         final leadMinutes = data.reminderMinutesBefore.clamp(5, 60);
@@ -346,6 +374,50 @@ class NotificationService {
             });
           }
         }
+
+        // 考试提醒：考前一晚 20:00 + 开考前 1 小时，独立 id 段与课表提醒互不冲突。
+        final exams = [...data.exams]..sort((a, b) {
+            final byDate = a.date.compareTo(b.date);
+            return byDate != 0
+                ? byDate
+                : a.startTime.compareTo(b.startTime);
+          });
+        var examIndex = 0;
+        for (final exam in exams) {
+          if (examIndex >= 120) break;
+          final d = exam.dateOnly;
+          if (d == null) continue;
+          final place = exam.location.isEmpty ? '考场待定' : exam.location;
+          final seatPart =
+              exam.seat.isEmpty ? '' : ' · 座位 ${exam.seat}';
+          final start = exam.startDateTime;
+          final startLabel =
+              start != null ? '${exam.startTime} · ' : '';
+
+          final eve = DateTime(d.year, d.month, d.day, 20, 0)
+              .subtract(const Duration(days: 1));
+          if (eve.isAfter(now)) {
+            alarms.add({
+              'id': 5000 + examIndex++,
+              'title': '明天有考试：${exam.subject}',
+              'body': '$startLabel$place$seatPart',
+              'triggerAtMillis': eve.millisecondsSinceEpoch,
+            });
+          }
+          if (start != null && examIndex < 120) {
+            final before = start.subtract(const Duration(hours: 1));
+            if (before.isAfter(now)) {
+              alarms.add({
+                'id': 5000 + examIndex++,
+                'title': '1 小时后考试：${exam.subject}',
+                'body':
+                    '${exam.startTime} 开考 · $place$seatPart',
+                'triggerAtMillis': before.millisecondsSinceEpoch,
+              });
+            }
+          }
+        }
+
         scheduledCount = await NativeBridge.replaceNativeAlarms(alarms);
       } else {
         await NativeBridge.cancelNativeAlarms();
@@ -360,7 +432,9 @@ class NotificationService {
     }
 
     // iOS fallback using flutter_local_notifications
-    if (!_initialized || !data.reminderEnabled || !data.hasAnyCourses) {
+    if (!_initialized ||
+        !data.reminderEnabled ||
+        (!data.hasAnyCourses && data.exams.isEmpty)) {
       return 0;
     }
 
@@ -409,6 +483,73 @@ class NotificationService {
           );
           scheduledCount++;
         } catch (_) {}
+      }
+    }
+
+    // iOS exam reminders: 考前一晚 20:00 + 开考前 1 小时
+    final exams = [...data.exams]..sort((a, b) {
+        final byDate = a.date.compareTo(b.date);
+        return byDate != 0 ? byDate : a.startTime.compareTo(b.startTime);
+      });
+    var examScheduled = 0;
+    for (final exam in exams) {
+      if (scheduledCount >= _maxPendingNotifications || examScheduled >= 40) {
+        break;
+      }
+      final d = exam.dateOnly;
+      if (d == null) continue;
+      final place = exam.location.isEmpty ? '考场待定' : exam.location;
+      final seatPart = exam.seat.isEmpty ? '' : ' · 座位 ${exam.seat}';
+      final start = exam.startDateTime;
+      final startLabel = start != null ? '${exam.startTime} · ' : '';
+
+      final eve = tz.TZDateTime(
+        tz.local,
+        d.year,
+        d.month,
+        d.day,
+        20,
+        0,
+      ).subtract(const Duration(days: 1));
+      if (eve.isAfter(now) && scheduledCount < _maxPendingNotifications) {
+        try {
+          await _plugin.zonedSchedule(
+            5000 + scheduledCount,
+            '明天有考试：${exam.subject}',
+            '$startLabel$place$seatPart',
+            eve,
+            details,
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+            uiLocalNotificationDateInterpretation:
+                UILocalNotificationDateInterpretation.absoluteTime,
+          );
+          scheduledCount++;
+          examScheduled++;
+        } catch (_) {}
+      }
+      if (start != null &&
+          examScheduled < 40 &&
+          scheduledCount < _maxPendingNotifications) {
+        final before = tz.TZDateTime.from(
+          start.subtract(const Duration(hours: 1)),
+          tz.local,
+        );
+        if (before.isAfter(now)) {
+          try {
+            await _plugin.zonedSchedule(
+              5000 + scheduledCount,
+              '1 小时后考试：${exam.subject}',
+              '${exam.startTime} 开考 · $place$seatPart',
+              before,
+              details,
+              androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+              uiLocalNotificationDateInterpretation:
+                  UILocalNotificationDateInterpretation.absoluteTime,
+            );
+            scheduledCount++;
+            examScheduled++;
+          } catch (_) {}
+        }
       }
     }
 

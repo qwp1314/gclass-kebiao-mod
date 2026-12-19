@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../models/app_config.dart';
 import '../../models/course.dart';
 import '../../models/timetable_state.dart';
+import '../../services/ratchet_sound.dart';
 import '../theme/app_theme.dart';
 import '../widgets/tactile_tap.dart';
 import '../widgets/week_drag_logic.dart';
@@ -289,44 +290,23 @@ class WeekScreenState extends State<WeekScreen>
   }
 
   void _showWeekPicker() {
-    showModalBottomSheet<void>(
+    RatchetSound.preload();
+    showModalBottomSheet<int>(
       context: context,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      barrierColor: Colors.black.withValues(alpha: 0.22),
       builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '切换教学周',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: List.generate(widget.data.totalWeeks, (i) {
-                    final wk = i + 1;
-                    final isSelected = wk == _selectedWeek;
-                    final isCurrent = wk == _currentRealWeek;
-                    return ChoiceChip(
-                      label: Text(isCurrent ? '第$wk周(本周)' : '第$wk周'),
-                      selected: isSelected,
-                      onSelected: (_) {
-                        Navigator.of(ctx).pop();
-                        _jumpToWeek(wk);
-                      },
-                    );
-                  }),
-                ),
-              ],
-            ),
-          ),
+        return _WeekWheelSheet(
+          totalWeeks: widget.data.totalWeeks,
+          initialWeek: _selectedWeek,
+          currentWeek: _currentRealWeek,
         );
       },
-    );
+    ).then((picked) {
+      if (!mounted || picked == null || picked == _selectedWeek) return;
+      _jumpToWeek(picked);
+    });
   }
 
   void _showOverlapChooser(List<CourseItem> group) {
@@ -502,12 +482,22 @@ class WeekScreenState extends State<WeekScreen>
     );
   }
 
-  Widget _buildWeekGrid(BuildContext context, int week) {
-    // 只有当前页参与拖拽展开动画，其它周页面照常渲染。
-    if (week != _selectedWeek) return _buildWeekGridInner(context, week);
+    Widget _buildWeekGrid(BuildContext context, int week) {
+    // 所有页统一返回 AnimatedBuilder，树结构不能随 _selectedWeek 变化：
+    // 原来未选中页返回 Column、选中页返回 AnimatedBuilder，滑动过半时
+    // onPageChanged 的 setState 会让正在滑入/滑出的两页 widget 类型改变，
+    // 整棵子树被销毁重建，造成滑动中途掉帧/一闪。
+    // 未选中页把内容放进 child，展开动画期间不必跟着每帧重建。
+    if (week == _selectedWeek) {
+      return AnimatedBuilder(
+        animation: _expandController,
+        builder: (_, __) => _buildWeekGridInner(context, week),
+      );
+    }
     return AnimatedBuilder(
       animation: _expandController,
-      builder: (_, __) => _buildWeekGridInner(context, week),
+      builder: (_, child) => child!,
+      child: _buildWeekGridInner(context, week),
     );
   }
 
@@ -1673,4 +1663,297 @@ class _DashedRoundedRectPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DashedRoundedRectPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// 选周滚轮底栏：上下滚动吸附，每过一周一声棘轮轻响 + 轻触感。
+/// 弹层本身做成小组件同款「液态磨砂玻璃」：乳白→淡天蓝的半透明渐变 +
+/// 顶部高光 + 双层白色描边（不模糊背后的界面）。
+class _WeekWheelSheet extends StatefulWidget {
+  final int totalWeeks;
+  final int initialWeek;
+  final int currentWeek;
+
+  const _WeekWheelSheet({
+    required this.totalWeeks,
+    required this.initialWeek,
+    required this.currentWeek,
+  });
+
+  @override
+  State<_WeekWheelSheet> createState() => _WeekWheelSheetState();
+}
+
+class _WeekWheelSheetState extends State<_WeekWheelSheet> {
+  static const double _itemExtent = 44;
+  static const double _wheelHeight = 220;
+
+  /// 滚轮循环滚动：把全部周数重复拼成很多圈，首尾相接可以一直滚。
+  static const int _loopCycles = 400;
+
+  late final FixedExtentScrollController _controller;
+  late int _week;
+  bool _confirmPressed = false;
+
+  int get _itemCount => widget.totalWeeks * _loopCycles;
+
+  /// 第 [index] 个滚轮位置对应的教学周（1 起）。
+  int _weekAt(int index) => index % widget.totalWeeks + 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _week = widget.initialWeek.clamp(1, widget.totalWeeks);
+    // 从最中间那一圈开始，向上向下都能无限循环滚。
+    final startIndex =
+        (_loopCycles ~/ 2) * widget.totalWeeks + (_week - 1);
+    _controller = FixedExtentScrollController(initialItem: startIndex);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// 滚轮每停到新的一周：更新选中周 + 轻触感 + 棘轮「嗒」一声。
+  void _onSelected(int index) {
+    final wk = _weekAt(index);
+    if (wk == _week) return;
+    setState(() => _week = wk);
+    HapticFeedback.selectionClick();
+    RatchetSound.tick();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final glassText = isDark ? Colors.white : const Color(0xFF16202B);
+    final glassSub =
+        isDark ? const Color(0xFF98A1AD) : const Color(0xFF667085);
+    final glassAccent =
+        isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0B69D4);
+    // 弹层玻璃配色（浅色：乳白→淡天蓝；深色：灰→深灰），取色自小组件 9-patch 底图
+    final glassA = isDark ? const Color(0x9E4C4C4C) : const Color(0xC7F8FBFE);
+    final glassB = isDark ? const Color(0x8F282828) : const Color(0x8FEAF3FC);
+    final glassStroke =
+        isDark ? const Color(0x42FFFFFF) : const Color(0xD9FFFFFF);
+    final glassInner =
+        isDark ? const Color(0x24FFFFFF) : const Color(0x8CFFFFFF);
+    final glassHi = isDark ? const Color(0x2EFFFFFF) : const Color(0x9EFFFFFF);
+    final bandAlpha = isDark ? 0.12 : 0.08;
+    final bandBorderAlpha = isDark ? 0.36 : 0.28;
+
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+      // 磨砂玻璃：只对弹层自身覆盖的区域做背景模糊，不整屏虚化。
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [glassA, glassB],
+          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          border: Border.all(color: glassStroke),
+        ),
+        child: Stack(
+          children: [
+            // 顶部白色高光
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: 120,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [glassHi, Colors.transparent],
+                    ),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(26),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // 内描边
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Padding(
+                  padding: const EdgeInsets.all(1),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(25)),
+                      border: Border.all(color: glassInner),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: glassSub.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Row(
+                        children: [
+                          Text(
+                            '切换教学周',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: glassText,
+                            ),
+                          ),
+                          const Spacer(),
+                          // 确认：放在原「共 N 周」位置的纯文字按钮，无背景板，
+                          // 按下轻微缩小回弹，松手才返回选中的周。
+                          GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapDown: (_) =>
+                                setState(() => _confirmPressed = true),
+                            onTapUp: (_) {
+                              setState(() => _confirmPressed = false);
+                              RatchetSound.tick();
+                              Navigator.of(context).pop(_week);
+                            },
+                            onTapCancel: () =>
+                                setState(() => _confirmPressed = false),
+                            child: AnimatedScale(
+                              scale: _confirmPressed ? 0.9 : 1.0,
+                              duration: const Duration(milliseconds: 90),
+                              curve: Curves.easeOut,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                  vertical: 6,
+                                ),
+                                child: Text(
+                                  '确认',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: glassAccent,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      height: _wheelHeight,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          // 中间选中高亮带
+                          IgnorePointer(
+                            child: Container(
+                              margin:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                              height: _itemExtent,
+                              decoration: BoxDecoration(
+                                color: glassAccent.withValues(alpha: bandAlpha),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: glassAccent
+                                      .withValues(alpha: bandBorderAlpha),
+                                ),
+                              ),
+                            ),
+                          ),
+                          // 滚轮本体：固定行高 44，松手吸附到最近一周
+                          ListWheelScrollView.useDelegate(
+                            controller: _controller,
+                            itemExtent: _itemExtent,
+                            physics: const FixedExtentScrollPhysics(),
+                            perspective: 0.0035,
+                            diameterRatio: 1.25,
+                            squeeze: 1.0,
+                            overAndUnderCenterOpacity: 0.38,
+                            onSelectedItemChanged: _onSelected,
+                            childDelegate: ListWheelChildBuilderDelegate(
+                              childCount: _itemCount,
+                              builder: (context, index) {
+                                final wk = _weekAt(index);
+                                final isCenter = wk == _week;
+                                return Center(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '第 $wk 周',
+                                        style: TextStyle(
+                                          fontSize: isCenter ? 20 : 17,
+                                          fontWeight: isCenter
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          color: isCenter
+                                              ? glassText
+                                              : glassSub,
+                                        ),
+                                      ),
+                                      if (wk == widget.currentWeek) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 1.5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: glassAccent.withValues(
+                                              alpha: 0.14,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(5),
+                                          ),
+                                          child: Text(
+                                            '本周',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w600,
+                                              color: glassAccent,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      ),
+    );
+  }
 }

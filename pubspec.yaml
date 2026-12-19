@@ -1,7 +1,7 @@
 name: gdbtu_kebiao
 description: 广工商极速课表 — 一次登录同步，之后本地秒开今日与周课表，支持桌面小组件与课前提醒。
 publish_to: 'none'
-version: 2.2.9+165
+version: 2.2.10+185
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
@@ -16,6 +16,7 @@ dependencies:
   home_widget: ^0.7.0
   flutter_local_notifications: '>=18.0.1 <19.0.0'
   timezone: ^0.10.0
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -28,3 +29,4 @@ flutter:
     - assets/config/config.json
     - assets/config/parser.js
     - assets/images/creator_avatar.png
+    - assets/sounds/ratchet.wav

@@ -6,11 +6,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../../models/app_config.dart';
 import '../../models/course.dart';
+import '../../models/exam.dart';
 import '../widgets/metaballs_loading.dart';
 
 class SyncPayload {
   final List<CourseItem> courses;
   final List<UnslottedCourse> unslottedCourses;
+  final List<ExamItem> exams;
+  final bool examsFound;
   final String? semesterName;
   final String? semesterStartMonday;
   final int? totalWeeks;
@@ -18,6 +21,8 @@ class SyncPayload {
   const SyncPayload({
     required this.courses,
     required this.unslottedCourses,
+    this.exams = const [],
+    this.examsFound = false,
     this.semesterName,
     this.semesterStartMonday,
     this.totalWeeks,
@@ -218,6 +223,41 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
         semesterName: '2026-2027学年第一学期',
         semesterStartMonday: '2026-08-31',
         totalWeeks: 20,
+        examsFound: true,
+        exams: [
+          ExamItem.fromParserJson({
+            'subject': '高等数学A（一）',
+            'date': '2026-12-29',
+            'startTime': '08:30',
+            'endTime': '10:30',
+            'location': '致知楼410',
+            'seat': '23',
+          }),
+          ExamItem.fromParserJson({
+            'subject': '大学英语（三）',
+            'date': '2026-12-29',
+            'startTime': '14:30',
+            'endTime': '16:30',
+            'location': '信义楼304',
+            'seat': '07',
+          }),
+          ExamItem.fromParserJson({
+            'subject': '前端开发技术（JsJq）',
+            'date': '2026-12-31',
+            'startTime': '09:00',
+            'endTime': '11:00',
+            'location': '明辨楼302',
+            'seat': '15',
+          }),
+          ExamItem.fromParserJson({
+            'subject': '大学美育',
+            'date': '2027-01-05',
+            'startTime': '14:30',
+            'endTime': '16:00',
+            'location': '线上考试 · 学习通',
+            'seat': '',
+          }),
+        ],
       ),
     );
   }
@@ -244,6 +284,27 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
     final host = uri.host.toLowerCase();
     return widget.config.urls.allowedScriptHosts
         .any((allowed) => host == allowed.toLowerCase());
+  }
+
+  String _formatExamDebug(dynamic raw) {
+    if (raw is! Map) return '$raw';
+    final m = Map<String, dynamic>.from(raw);
+    final b = StringBuffer();
+    b.writeln('地址: ${m['href'] ?? ''}');
+    b.writeln('匹配菜单: ${m['menuMatched'] ?? '(无)'}  点击成功: ${m['menuClicked']}');
+    b.writeln('切标签: ${m['tabClicked']} (候选${m['tabCandidates'] ?? 0})  点检索: ${m['searchClicked']}  等待${m['ticks'] ?? 0}轮');
+    final menus = (m['menus'] as List?) ?? const [];
+    b.writeln('菜单列表: ${menus.join(' / ')}');
+    final docs = (m['docs'] as List?) ?? const [];
+    for (var i = 0; i < docs.length; i++) {
+      final d = docs[i];
+      if (d is! Map) continue;
+      b.writeln('');
+      b.writeln('[文档$i] ${d['t'] ?? ''} 表:${d['tb']} 框:${d['fr']}');
+      b.writeln('URL: ${d['u'] ?? ''}');
+      b.writeln('文字: ${d['x'] ?? ''}');
+    }
+    return b.toString();
   }
 
   void _startPolling() {
@@ -287,9 +348,10 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
       }
 
       final configJson = jsonEncode(widget.config.toJson());
+      // 'all' 模式：课表解析完成后继续读取「课程考试 → 考试安排表」。
       final rawResult = await _controller!.evaluateJavascript(
         source:
-            'JSON.stringify(window.__GDBTU_PARSER__.probeWebViewState($configJson))',
+            'JSON.stringify(window.__GDBTU_PARSER__.probeWebViewState($configJson, \'all\'))',
       );
       if (rawResult == null || rawResult is! String) return;
 
@@ -374,7 +436,46 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
           });
           break;
 
+        case 'WAITING_EXAM':
+          setState(() {
+            _hideWebViewWithMetaBalls = true;
+            _statusTitle = '正在后台读取考试安排';
+            _statusSubtitle = '课表已就绪，正在补全教务考试信息';
+          });
+          break;
+
+        case 'EXAM_NAVIGATE':
+          final examTarget = state['url'] as String?;
+          if (examTarget != null && examTarget.isNotEmpty) {
+            await _navigateOnce(
+              examTarget,
+              '正在后台读取考试安排',
+              '课表已就绪，正在打开考试安排表',
+            );
+          }
+          break;
+
+        case 'WAITING_EXAMS':
+          final prog = state['progress'];
+          String examMsg = '';
+          if (prog is Map) {
+            examMsg = '${prog['message'] ?? ''}';
+            final sem = prog['semesterName'];
+            if (sem is String && sem.isNotEmpty) _detectedSemesterName = sem;
+          }
+          setState(() {
+            _hideWebViewWithMetaBalls = true;
+            _statusTitle = '正在后台读取考试安排';
+            _statusSubtitle =
+                examMsg.isNotEmpty ? examMsg : '课表已就绪，正在补全教务考试信息';
+          });
+          break;
+
+        case 'EXAM_ERROR':
+        case 'EXAM_DONE':
         case 'DONE':
+          final examStageError =
+              stage == 'EXAM_ERROR' ? '${state['error'] ?? '未知错误'}' : '';
           // 解析器读到数据 ≠ 页面已经画好。iframe / 表格常常晚一拍，
           // Cover 在这里撤早了就是「画面消失一下再出现」。
           // 先确认页面上真的有表格，连续等不到就放行，避免死等。
@@ -389,7 +490,11 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
           } catch (_) {
             tableCount = 0;
           }
-          if (tableCount < 2 && _doneGuardTicks < 3) {
+          final rawStageExams = state['exams'] as List<dynamic>?;
+          final examsParsed = state['examsFound'] == true ||
+              stage == 'EXAM_DONE' ||
+              (rawStageExams != null && rawStageExams.isNotEmpty);
+          if (tableCount < 2 && _doneGuardTicks < 3 && !examsParsed) {
             _doneGuardTicks++;
             if (mounted) {
               setState(() {
@@ -410,6 +515,15 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
           final unslotted = rawUnslotted
               .map((e) => UnslottedCourse.fromJson(e as Map<String, dynamic>))
               .toList();
+          final rawExams = (state['exams'] as List<dynamic>?) ?? const [];
+          final exams = rawExams
+              .whereType<Map<String, dynamic>>()
+              .map(ExamItem.fromParserJson)
+              .where((e) => e.subject.isNotEmpty && e.dateOnly != null)
+              .toList();
+          final examsFound = stage == 'EXAM_DONE' ||
+              state['examsFound'] == true ||
+              exams.isNotEmpty;
 
           if (courses.isEmpty && unslotted.isEmpty) {
             if (manualTrigger && mounted) {
@@ -440,6 +554,36 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
             } catch (_) {}
           }
 
+          // 临时诊断：考试读取失败时弹出错误/页面结构信息，方便发截图定位。
+          if (exams.isEmpty &&
+              mounted &&
+              (examStageError.isNotEmpty || state['examDebug'] != null)) {
+            final debugText = examStageError.isNotEmpty
+                ? '读取失败：$examStageError'
+                : _formatExamDebug(state['examDebug']);
+            await showDialog<void>(
+              context: context,
+              builder: (dialogCtx) => AlertDialog(
+                title: const Text('未读到考试安排', style: TextStyle(fontSize: 16)),
+                content: SizedBox(
+                  width: double.maxFinite,
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      debugText,
+                      style: const TextStyle(fontSize: 11, height: 1.35),
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                    child: const Text('知道了'),
+                  ),
+                ],
+              ),
+            );
+          }
+
           // Morph MetaBalls fluid into an emerald green checkmark before popping
           if (mounted) {
             HapticFeedback.mediumImpact();
@@ -460,6 +604,8 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
               SyncPayload(
                 courses: courses,
                 unslottedCourses: unslotted,
+                exams: exams,
+                examsFound: examsFound,
                 semesterName: semName,
                 semesterStartMonday: _detectedStartMonday,
                 totalWeeks: _detectedTotalWeeks,

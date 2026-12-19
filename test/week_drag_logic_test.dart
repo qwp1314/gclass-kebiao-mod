@@ -616,6 +616,8 @@ class _DragHarnessState extends State<_DragHarness> {
       pcCasLoginUrl: '',
       pcHomeMarker: '',
       pcTimetableMarker: '',
+      pcExamUrl: '',
+      pcExamMarker: '',
       allowedScriptHosts: [],
       parserScriptUrl: '',
     ),

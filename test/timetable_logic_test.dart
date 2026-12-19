@@ -19,6 +19,8 @@ AppRemoteConfig _sampleConfig() {
       pcHomeMarker: '/frame/homes.action',
       pcTimetableUrl: '',
       pcTimetableMarker: 'xkjg.wdkb.jsp',
+      pcExamUrl: 'https://vpn.gdbtu.edu.cn/student/ksap.ksapb.html',
+      pcExamMarker: 'ksap.ksapb.html',
       allowedScriptHosts: ['vpn.gdbtu.edu.cn'],
       parserScriptUrl: 'https://arousx.fun/kebiao/parser.js',
     ),

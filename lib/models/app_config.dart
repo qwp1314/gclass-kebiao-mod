@@ -94,6 +94,8 @@ class SchoolUrls {
   final String pcHomeMarker;
   final String pcTimetableUrl;
   final String pcTimetableMarker;
+  final String pcExamUrl;
+  final String pcExamMarker;
   final List<String> allowedScriptHosts;
   final String parserScriptUrl;
 
@@ -105,6 +107,8 @@ class SchoolUrls {
     required this.pcHomeMarker,
     required this.pcTimetableUrl,
     required this.pcTimetableMarker,
+    required this.pcExamUrl,
+    required this.pcExamMarker,
     required this.allowedScriptHosts,
     required this.parserScriptUrl,
   });
@@ -118,6 +122,9 @@ class SchoolUrls {
       pcHomeMarker: json['pcHomeMarker'] as String? ?? '/frame/homes.action',
       pcTimetableUrl: json['pcTimetableUrl'] as String? ?? '',
       pcTimetableMarker: json['pcTimetableMarker'] as String? ?? 'xkjg.wdkb.jsp',
+      pcExamUrl: json['pcExamUrl'] as String? ??
+          'https://vpn.gdbtu.edu.cn/https/77726476706e69737468656265737421f7e44b8b247e6f547c1c9ce29d51367b5c4e/student/ksap.ksapb.html?menucode=S20403&bqflag=1',
+      pcExamMarker: json['pcExamMarker'] as String? ?? 'ksap.ksapb.html',
       allowedScriptHosts: (json['allowedScriptHosts'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -135,6 +142,8 @@ class SchoolUrls {
         'pcHomeMarker': pcHomeMarker,
         'pcTimetableUrl': pcTimetableUrl,
         'pcTimetableMarker': pcTimetableMarker,
+        'pcExamUrl': pcExamUrl,
+        'pcExamMarker': pcExamMarker,
         'allowedScriptHosts': allowedScriptHosts,
         'parserScriptUrl': parserScriptUrl,
       };

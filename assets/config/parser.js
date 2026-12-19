@@ -1,6 +1,6 @@
 /**
  * GDBTU (广东工商职业技术大学) Kingo PC Timetable Parser & Auto-Sync Helper
- * Version: 2026.12.06.1
+ * Version: 2026.12.20.13
  *
  * Runs locally inside the Flutter InAppWebView. Zero credentials or PII are ever
  * collected or transmitted outside the device.
@@ -29,32 +29,42 @@
    *   "1-4,7-17" -> [1,2,3,4,7,...,17]
    *   "1-3,6-10,12-16", parity="双" -> [2,6,8,10,12,14,16]
    *   "6" -> [6]
+   *
+   * Kingo is not consistent about separators: depending on the page/version it
+   * writes "1-16", "1~16", "1～16", "1至16", appends a "周" suffix, or folds the
+   * parity into the expression ("1-16单周"). Treat all of them as the same
+   * range so a course is never dropped because of spelling.
    */
   function expandWeeks(weeksRaw, parityHint) {
     if (!weeksRaw) return [];
-    const cleaned = String(weeksRaw).replace(/周/g, '').trim();
+    const cleaned = String(weeksRaw)
+      .replace(/周/g, '')
+      .replace(/[~～—–－至]/g, '-')
+      .replace(/[（）()]/g, '')
+      .trim();
     const set = new Set();
     const parts = cleaned.split(/[,，、\s]+/).filter(Boolean);
 
     for (const part of parts) {
-      const rangeMatch = part.match(/^(\d+)-(\d+)$/);
-      if (rangeMatch) {
-        const start = parseInt(rangeMatch[1], 10);
-        const end = parseInt(rangeMatch[2], 10);
-        if (!isNaN(start) && !isNaN(end) && start <= end) {
-          for (let w = start; w <= end; w++) {
-            set.add(w);
-          }
-        }
-      } else if (/^\d+$/.test(part)) {
-        set.add(parseInt(part, 10));
+      // A token may carry its own parity, e.g. "1-16单" from "1-16单周".
+      const token = part.match(/^(\d+)(?:-(\d+))?(单|双)?$/);
+      if (!token) continue;
+      const start = parseInt(token[1], 10);
+      const end = token[2] ? parseInt(token[2], 10) : start;
+      const localParity = token[3] || '';
+      if (isNaN(start) || isNaN(end) || start > end) continue;
+      for (let w = start; w <= end; w++) {
+        if (localParity === '单' && w % 2 === 0) continue;
+        if (localParity === '双' && w % 2 === 1) continue;
+        set.add(w);
       }
     }
 
     let list = Array.from(set).sort((a, b) => a - b);
-    if (parityHint === '单' || parityHint === 'odd') {
+    const hint = String(parityHint || '').replace(/[周\s（）()]/g, '');
+    if (hint === '单' || hint === 'odd') {
       list = list.filter((w) => w % 2 === 1);
-    } else if (parityHint === '双' || parityHint === 'even') {
+    } else if (hint === '双' || hint === 'even') {
       list = list.filter((w) => w % 2 === 0);
     }
     return list;
@@ -82,9 +92,11 @@
     const restHtml = blockHtml.slice(fontMatch.index + fontMatch[0].length);
     const restText = stripTags(restHtml).replace(/\s+/g, ' ').trim();
 
-    // Match: [optional teacher + space] <weeks> [optional 单|双] [<start>(-<end>)] <location>
+    // Match: [optional teacher + space] <weeks> [周] [(]单|双[)] [周] [<start>(-<end>)] <location>
+    // Weeks accept -, ~, ～, —, –, 至 as range separators and a trailing 周;
+    // parity may be wrapped in half- or full-width parentheses.
     const detailRegex =
-      /^(?:(.*?)\s+)?((?:\d+(?:-\d+)?)(?:[,，]\d+(?:-\d+)?)*)\s*(?:(单|双)\s*)?\[(\d+)(?:-(\d+))?\](.*)$/;
+      /^(?:(.*?)\s+)?((?:\d+(?:[-~～—–－至]\d+)?)(?:[,，、]\d+(?:[-~～—–－至]\d+)?)*)\s*周?\s*(?:[（(]?\s*(单|双)\s*周?\s*[）)]?\s*周?)?\s*[\[［](\d+)(?:[-~～](\d+))?[\]］](.*)$/;
     const m = restText.match(detailRegex);
     if (!m) {
       return null;
@@ -103,7 +115,8 @@
     }
 
     const parity = parityChar === '单' ? 'odd' : parityChar === '双' ? 'even' : 'all';
-    const weeksText = parityChar ? `${weeksRaw} ${parityChar}周` : `${weeksRaw}周`;
+    const weeksDisplay = weeksRaw.replace(/周/g, '').trim();
+    const weeksText = parityChar ? `${weeksDisplay} ${parityChar}周` : `${weeksDisplay}周`;
 
     return {
       name: courseName,
@@ -420,7 +433,819 @@
     return false;
   }
 
-  function probeWebViewState(config) {
+  function getExamUrl(urls) {
+    if (urls && urls.pcExamUrl) return urls.pcExamUrl;
+    const prefix = (urls && urls.pcOriginPrefix) || '';
+    return prefix
+      ? `${prefix.replace(/\/+$/, '')}/student/ksap.ksapb.html?menucode=S20403&bqflag=1`
+      : '';
+  }
+
+  function saveAllTimetable(obj) {
+    try { window.__GDBTU_ALL_TIMETABLE__ = obj; } catch (_) {}
+    try { sessionStorage.setItem('__GDBTU_ALL_TIMETABLE_SAVED__', JSON.stringify(obj)); } catch (_) {}
+  }
+
+  function loadSavedTimetable() {
+    try {
+      const raw = sessionStorage.getItem('__GDBTU_ALL_TIMETABLE_SAVED__');
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      return obj && obj.courses ? obj : null;
+    } catch (_) { return null; }
+  }
+
+  function attachSavedCourses(res, saved) {
+    if (!res || !saved) return res;
+    res.courses = saved.courses || [];
+    res.unslottedCourses = saved.unslottedCourses || [];
+    if (!res.semesterName && saved.semesterName) res.semesterName = saved.semesterName;
+    return res;
+  }
+
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  /**
+   * Parse Kingo exam time text such as:
+   *   "2026-07-07(19周 星期二)08:40-09:40"
+   *   "2026-03-22(3周 星期日)10:00-11:40"
+   */
+  function parseExamTime(rawTime) {
+    const text = String(rawTime || '').replace(/\s+/g, ' ').trim();
+    if (!text) {
+      return {
+        rawTime: '',
+        date: '',
+        weekText: '',
+        weekdayText: '',
+        startTime: '',
+        endTime: '',
+      };
+    }
+
+    const full = text.match(
+      /(\d{4})-(\d{1,2})-(\d{1,2})\s*(?:[（(]\s*([^（）()\s]+)?\s*([^（）()]*?)\s*[）)])?\s*(\d{1,2}):(\d{2})\s*[-~～至—]+\s*(\d{1,2}):(\d{2})/
+    );
+    if (full) {
+      return {
+        rawTime: text,
+        date: `${full[1]}-${pad2(full[2])}-${pad2(full[3])}`,
+        weekText: (full[4] || '').trim(),
+        weekdayText: (full[5] || '').trim(),
+        startTime: `${pad2(full[6])}:${full[7]}`,
+        endTime: `${pad2(full[8])}:${full[9]}`,
+      };
+    }
+
+    const dateOnly = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    return {
+      rawTime: text,
+      date: dateOnly ? `${dateOnly[1]}-${pad2(dateOnly[2])}-${pad2(dateOnly[3])}` : '',
+      weekText: '',
+      weekdayText: '',
+      startTime: '',
+      endTime: '',
+    };
+  }
+
+  function parseExamLocation(rawLocation) {
+    const text = String(rawLocation || '').replace(/\s+/g, ' ').trim();
+    if (!text) {
+      return { location: '', campus: '', room: '' };
+    }
+    const tokens = text.split(' ').filter(Boolean);
+    const campus = tokens.length > 1 && tokens[0].endsWith('校区') ? tokens[0] : '';
+    const room = tokens.length > 1 ? tokens[tokens.length - 1] : text;
+    return { location: text, campus, room };
+  }
+
+  /**
+   * Parse Kingo exam schedule report document (`ksap.ksapb_date.jsp`).
+   * Dynamically locates columns by header text rather than hardcoded indices.
+   */
+  function parseKingoExamDocument(doc, meta) {
+    const info = meta || {};
+    let semesterName = (info.semesterName || '').trim();
+    let roundName = (info.roundName || '').trim();
+    const semesterCode = (info.semesterCode || '').trim();
+    const roundCode = (info.roundCode || '').trim();
+
+    try {
+      const bodyText = doc && doc.body ? doc.body.textContent || '' : '';
+      if (!semesterName && doc && doc.querySelector) {
+        const titleSub = doc.querySelector('.title div');
+        if (titleSub) semesterName = (titleSub.textContent || '').trim();
+      }
+      if (!roundName && bodyText) {
+        const roundMatch = bodyText.match(/考试轮次[:：]\s*([^\r\n]+)/);
+        if (roundMatch) {
+          roundName = roundMatch[1].replace(/考试人[:：].*$/, '').trim();
+        }
+      }
+      if (bodyText.includes('没有检索到记录')) {
+        return {
+          exams: [],
+          isEmpty: true,
+          semesterCode,
+          semesterName,
+          roundCode,
+          roundName,
+        };
+      }
+    } catch (_) {
+      // Ignore optional metadata lookup errors
+    }
+
+    const tables = doc ? Array.from(doc.querySelectorAll('table')) : [];
+    let examTable = null;
+    let colIdx = null;
+
+    for (const tbl of tables) {
+      const rows = Array.from(tbl.querySelectorAll('tr'));
+      for (const row of rows) {
+        const cells = Array.from(row.querySelectorAll('td, th')).map((c) =>
+          (c.textContent || '').replace(/\s+/g, '').trim()
+        );
+        const courseIdx = cells.findIndex((h) => h === '课程' || h.includes('课程'));
+        const timeIdx = cells.findIndex((h) => h.includes('考试时间'));
+        if (courseIdx !== -1 && timeIdx !== -1) {
+          examTable = tbl;
+          colIdx = {
+            course: courseIdx,
+            credits: cells.findIndex((h) => h.includes('学分')),
+            time: timeIdx,
+            location: cells.findIndex((h) => h.includes('考试地点') || h.includes('地点')),
+            seat: cells.findIndex((h) => h.includes('座位')),
+          };
+          break;
+        }
+      }
+      if (examTable) break;
+    }
+
+    if (!examTable || !colIdx) {
+      return {
+        exams: [],
+        isEmpty: true,
+        semesterCode,
+        semesterName,
+        roundCode,
+        roundName,
+      };
+    }
+
+    const exams = [];
+    const seen = new Set();
+    const tbody = examTable.querySelector && examTable.querySelector('tbody');
+    const dataRows = tbody
+      ? Array.from(tbody.querySelectorAll('tr'))
+      : Array.from(examTable.querySelectorAll('tr'));
+
+    for (const row of dataRows) {
+      const cells = Array.from(row.querySelectorAll('td')).map((c) =>
+        (c.textContent || '').replace(/\s+/g, ' ').trim()
+      );
+      if (cells.length <= Math.max(colIdx.course, colIdx.time)) continue;
+
+      const rawCourse = cells[colIdx.course] || '';
+      if (!rawCourse || rawCourse === '课程') continue;
+
+      const codeMatch = rawCourse.match(/^\[([^\]]+)\](.*)$/);
+      const courseCode = codeMatch ? codeMatch[1].trim() : '';
+      const courseName = (codeMatch ? codeMatch[2] : rawCourse).trim();
+      if (!courseName) continue;
+
+      const credits = colIdx.credits >= 0 ? (cells[colIdx.credits] || '') : '';
+      const rawTime = colIdx.time >= 0 ? (cells[colIdx.time] || '') : '';
+      const rawLoc = colIdx.location >= 0 ? (cells[colIdx.location] || '') : '';
+      const seatNo = colIdx.seat >= 0 ? (cells[colIdx.seat] || '') : '';
+
+      const timeInfo = parseExamTime(rawTime);
+      const locInfo = parseExamLocation(rawLoc);
+      const id = [
+        semesterCode,
+        roundCode,
+        courseCode || courseName,
+        timeInfo.date,
+        timeInfo.startTime,
+      ].join('|');
+
+      if (seen.has(id)) continue;
+      seen.add(id);
+
+      exams.push({
+        id,
+        semesterCode,
+        semesterName,
+        roundCode,
+        roundName,
+        courseCode,
+        courseName,
+        credits,
+        rawTime: timeInfo.rawTime,
+        date: timeInfo.date,
+        weekText: timeInfo.weekText,
+        weekdayText: timeInfo.weekdayText,
+        startTime: timeInfo.startTime,
+        endTime: timeInfo.endTime,
+        location: locInfo.location,
+        campus: locInfo.campus,
+        room: locInfo.room,
+        seatNo,
+      });
+    }
+
+    return {
+      exams,
+      isEmpty: exams.length === 0,
+      semesterCode,
+      semesterName,
+      roundCode,
+      roundName,
+    };
+  }
+
+  function delayMs(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function submitExamReportAndWait(doc, frmReport, btnQry, actionForm) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (frmReport && frmReport.removeEventListener) {
+          frmReport.removeEventListener('load', onLoad);
+        }
+        resolve();
+      };
+      const onLoad = () => setTimeout(done, 50);
+      const timer = setTimeout(done, 4500);
+      if (frmReport && frmReport.addEventListener) {
+        frmReport.addEventListener('load', onLoad);
+      }
+      try {
+        if (btnQry && typeof btnQry.click === 'function') {
+          btnQry.click();
+        } else if (actionForm) {
+          actionForm.action = 'ksap.ksapb_date.jsp';
+          actionForm.target = 'frmReport';
+          actionForm.method = 'post';
+          actionForm.submit();
+        } else {
+          done();
+        }
+      } catch (_) {
+        done();
+      }
+    });
+  }
+
+  function decodeExamHtmlBuffer(buf, contentType) {
+    const ct = String(contentType || '').toLowerCase();
+    const enc = ct.includes('utf-8') || ct.includes('utf8') ? 'utf-8' : 'gb18030';
+    try {
+      return new TextDecoder(enc).decode(buf);
+    } catch (_) {
+      try {
+        return new TextDecoder('gbk').decode(buf);
+      } catch (__) {
+        return new TextDecoder('utf-8').decode(buf);
+      }
+    }
+  }
+
+  async function fetchExamRoundParsed(doc, win, actionForm, meta) {
+    if (typeof win.fetch !== 'function' || typeof win.DOMParser !== 'function') {
+      return null;
+    }
+    const baseHref = (doc && doc.baseURI) || (win.location && win.location.href) || '';
+    const postUrl = new win.URL('ksap.ksapb_date.jsp', baseHref).href;
+    const params = new win.URLSearchParams();
+    if (actionForm && typeof win.FormData === 'function') {
+      const fd = new win.FormData(actionForm);
+      fd.forEach((v, k) => params.set(k, String(v)));
+    }
+    params.set('xnxq', meta.semesterCode);
+    params.set('kslc', meta.roundCode);
+
+    const ctrl = typeof win.AbortController === 'function' ? new win.AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 4500) : null;
+    try {
+      const res = await win.fetch(postUrl, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+        body: params.toString(),
+        signal: ctrl ? ctrl.signal : undefined,
+      });
+      if (!res.ok) return null;
+      const buf = await res.arrayBuffer();
+      const html = decodeExamHtmlBuffer(buf, res.headers && res.headers.get('content-type'));
+      if (
+        !html ||
+        (!html.includes('没有检索到记录') &&
+          !html.includes('考试时间') &&
+          !html.includes('广东工商'))
+      ) {
+        return null;
+      }
+      const parsedDoc = new win.DOMParser().parseFromString(html, 'text/html');
+      return parseKingoExamDocument(parsedDoc, meta);
+    } catch (_) {
+      return null;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function getCleanSelectOptions(sel) {
+    try {
+      return Array.from((sel && sel.options) || [])
+        .filter((o) => String(o.value || '').trim().length > 0)
+        .map((o) => ({
+          code: String(o.value).trim(),
+          name: String(o.textContent || o.value).replace(/\s+/g, ' ').trim(),
+        }))
+        .filter((o) => o.code && !/^(请选择|全部|所有)$/.test(o.name));
+    } catch (_) { return []; }
+  }
+
+  function hasUsableSemesterOptions(sel) {
+    try {
+      return Array.from((sel && sel.options) || []).some((o) => {
+        const v = String(o.value || '').trim();
+        const t = String(o.textContent || '').trim();
+        return Boolean(v && t && !/^(请选择|全部|所有)$/.test(t));
+      });
+    } catch (_) { return false; }
+  }
+
+  function setSelectValueAndNotify(sel, win, value) {
+    if (!sel) return false;
+    try {
+      const proto = win && win.HTMLSelectElement && win.HTMLSelectElement.prototype;
+      const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value') &&
+        Object.getOwnPropertyDescriptor(proto, 'value').set;
+      if (setter) setter.call(sel, value); else sel.value = value;
+    } catch (_) { try { sel.value = value; } catch (__) { return false; } }
+    try { sel.dispatchEvent(new (win.Event)('input', { bubbles: true })); } catch (_) {}
+    try { sel.dispatchEvent(new (win.Event)('change', { bubbles: true })); } catch (_) {}
+    try { if (typeof sel.blur === 'function') sel.blur(); } catch (_) {}
+    return true;
+  }
+
+  function startExamScrapeTask(doc, targetWin, stateWin) {
+    const win = targetWin || window;
+    const hostWin = stateWin || win;
+    if (hostWin.__GDBTU_EXAM_TASK_STARTED__) return;
+    hostWin.__GDBTU_EXAM_TASK_STARTED__ = true;
+    hostWin.__GDBTU_EXAM_PROGRESS__ = { message: '正在等待考试查询页加载...' };
+
+    (async () => {
+      const origAlert = win.alert;
+      const allExams = [];
+      const seenExamIds = new Set();
+      let semesters = [];
+      let chosenSemesterName = '';
+      let roundsFound = 0;
+      let queriedRounds = 0;
+      let failedRounds = 0;
+      let roundErrors = [];
+
+      try {
+        win.alert = function (msg) {
+          hostWin.__GDBTU_LAST_EXAM_ALERT__ = String(msg || '');
+        };
+
+        const xnxqSel = doc.getElementById('xnxq');
+        const kslcSel = doc.getElementById('kslc');
+        const frmReport = doc.getElementById('frmReport');
+        const btnQry = doc.getElementById('btnQry');
+        const actionForm = doc.getElementById('ActionForm');
+
+        if (!xnxqSel || !kslcSel || !frmReport) {
+          throw new Error('考试查询表单元素缺失（xnxq/kslc/frmReport）');
+        }
+
+        const deadlineAt = Date.now() + 240000;
+
+        // 1) 等「学年学期」下拉真正加载出可选学期（排除“请选择”占位）。
+        let semWaitStart = Date.now();
+        while (!hasUsableSemesterOptions(xnxqSel) && Date.now() - semWaitStart < 15000 && Date.now() < deadlineAt) {
+          if (Date.now() - semWaitStart > 1500 && typeof win.cGrade === 'function') {
+            try { win.cGrade(); } catch (_) {}
+          }
+          await delayMs(150);
+        }
+        const allSemesters = getCleanSelectOptions(xnxqSel)
+          .filter((o) => /学年|学期|\d{4}/.test(o.name) || /^\d{4}/.test(o.code))
+          .sort((a, b) => b.code.localeCompare(a.code));
+        if (allSemesters.length === 0) {
+          const rawOpts = getCleanSelectOptions(xnxqSel).map((o) => `${o.code}=${o.name}`).join(',');
+          throw new Error(`未读取到学年学期选项（当前选项：${rawOpts || '空'}）`);
+        }
+        const saved = loadSavedTimetable();
+        const timetableSemesterName = (saved && saved.semesterName) || '';
+        // 读取所有学年学期的所有考试轮次（不只当前学期）。
+        semesters = allSemesters;
+        chosenSemesterName = timetableSemesterName || (semesters[0] && semesters[0].name) || '';
+
+        for (let semIndex = 0; semIndex < semesters.length; semIndex++) {
+          const sem = semesters[semIndex];
+          if (Date.now() > deadlineAt) {
+            roundErrors.push(`超出总时限，未读取：${sem.name}`);
+            break;
+          }
+          if (semIndex === 0) chosenSemesterName = sem.name;
+          hostWin.__GDBTU_EXAM_PROGRESS__ = {
+            semesterName: sem.name,
+            message: `第 ${semIndex + 1}/${semesters.length} 个学期：${sem.name}，正在选择学年学期...`,
+          };
+
+          // 2) 选「学年学期」并触发教务联动刷新「考试轮次」。
+          //    切换前先清空旧轮次，避免把上一个学期的轮次当成这一学期的结果。
+          const hasChanger = typeof win.cGrade === 'function' || typeof xnxqSel.onchange === 'function';
+          if (hasChanger) {
+            try { kslcSel.innerHTML = '<option value="">请选择</option>'; } catch (_) {}
+          }
+          if (String(xnxqSel.value || '').trim() !== sem.code) {
+            setSelectValueAndNotify(xnxqSel, win, sem.code);
+          } else {
+            // 即使页面默认已选中，也轻触一次 change，确保轮次按该学期刷新。
+            try { xnxqSel.dispatchEvent(new (win.Event)('change', { bubbles: true })); } catch (_) {}
+            try { if (typeof xnxqSel.onchange === 'function') xnxqSel.onchange(); } catch (_) {}
+          }
+
+          // 3) 等「考试轮次」选项出现，最多 12 秒，不提前退出。
+          let rounds = [];
+          const roundWaitStart = Date.now();
+          let retriedCGrade = false;
+          while (Date.now() - roundWaitStart < 12000 && Date.now() < deadlineAt) {
+            rounds = getCleanSelectOptions(kslcSel);
+            if (rounds.length > 0) break;
+            if (!retriedCGrade && Date.now() - roundWaitStart > 1200) {
+              retriedCGrade = true;
+              if (typeof win.cGrade === 'function') {
+                try { win.cGrade(); } catch (_) {}
+              }
+            }
+            await delayMs(150);
+          }
+          if (rounds.length === 0) {
+            const rawRounds = getCleanSelectOptions(kslcSel).map((o) => `${o.code}=${o.name}`).join(',');
+            roundErrors.push(`${sem.name}: 未出现考试轮次选项(${rawRounds || '空'})`);
+            continue;
+          }
+          roundsFound += rounds.length;
+          hostWin.__GDBTU_EXAM_PROGRESS__ = {
+            semesterName: sem.name,
+            message: `第 ${semIndex + 1}/${semesters.length} 个学期找到 ${rounds.length} 个考试轮次，正在逐个检索...`,
+          };
+
+          // 4) 逐个轮次：先真实选择轮次并点「检索」，失败再用同源 fetch 兜底。
+          for (let roundIndex = 0; roundIndex < rounds.length; roundIndex++) {
+            const round = rounds[roundIndex];
+            if (Date.now() > deadlineAt) {
+              roundErrors.push(`${round.name}: 超时`);
+              break;
+            }
+            hostWin.__GDBTU_EXAM_PROGRESS__ = {
+              semesterName: sem.name,
+              roundName: round.name,
+              message: `学期 ${semIndex + 1}/${semesters.length} · 轮次 ${roundIndex + 1}/${rounds.length}：正在检索 ${round.name}...`,
+            };
+            const meta = {
+              semesterCode: sem.code,
+              semesterName: sem.name,
+              roundCode: round.code,
+              roundName: round.name,
+            };
+            let parsed = null;
+
+            try {
+              // 选择考试轮次
+              setSelectValueAndNotify(kslcSel, win, round.code);
+              await delayMs(180);
+              const beforeText = (frmReport && frmReport.contentDocument && frmReport.contentDocument.body)
+                ? String(frmReport.contentDocument.body.textContent || '') : '';
+              // 点「检索」
+              await submitExamReportAndWait(doc, frmReport, btnQry, actionForm);
+              await delayMs(150);
+              const reportDoc = frmReport && frmReport.contentDocument;
+              const afterText = (reportDoc && reportDoc.body)
+                ? String(reportDoc.body.textContent || '') : '';
+              if (reportDoc && (afterText !== beforeText || afterText.includes('没有检索到记录'))) {
+                const p = parseKingoExamDocument(reportDoc, meta);
+                if (p && (p.exams.length > 0 || afterText.includes('没有检索到记录'))) parsed = p;
+              }
+            } catch (_) {}
+
+            if (!parsed) {
+              // fetch 兜底（同源、带登录态）
+              try { parsed = await fetchExamRoundParsed(doc, win, actionForm, meta); } catch (_) {}
+            }
+
+            if (parsed) {
+              queriedRounds += 1;
+              for (const ex of parsed.exams || []) {
+                if (!seenExamIds.has(ex.id)) {
+                  seenExamIds.add(ex.id);
+                  allExams.push(ex);
+                }
+              }
+            } else {
+              failedRounds += 1;
+              roundErrors.push(`${round.name}: 检索失败/无响应`);
+            }
+          }
+        }
+
+        if (queriedRounds === 0) {
+          throw new Error(
+            `考试轮次均未检索成功（学期=${chosenSemesterName || '无'}，共${roundsFound}个轮次；` +
+            `${roundErrors.join('；') || '无响应'}）`
+          );
+        }
+
+        hostWin.__GDBTU_EXAM_RESULT__ = {
+          stage: 'EXAM_DONE',
+          exams: allExams,
+          semesters,
+          semesterName: timetableSemesterName || chosenSemesterName || undefined,
+          roundsFound,
+          queriedRounds,
+          failedRounds,
+          roundErrors,
+          elapsedMs: Date.now() - (hostWin.__GDBTU_EXAM_FLOW_START__ || Date.now()),
+        };
+      } catch (err) {
+        hostWin.__GDBTU_EXAM_RESULT__ = {
+          stage: 'EXAM_ERROR',
+          error: String((err && err.message) || err || 'UNKNOWN'),
+          exams: allExams,
+          semesters,
+          roundsFound,
+          queriedRounds,
+          failedRounds,
+          roundErrors,
+        };
+      } finally {
+        win.alert = origAlert;
+      }
+    })();
+  }
+
+  function clickExamArrangementMenu(rootDoc) {
+    try {
+      const menuItem =
+        rootDoc.querySelector('#accordion li.menu-item[data-code="S204"]') ||
+        rootDoc.querySelector('li.menu-item[title="课程考试"]');
+      if (menuItem) {
+        menuItem.click();
+        return true;
+      }
+      const items = Array.from(rootDoc.querySelectorAll('li.menu-item, li, a'));
+      const byText = items.find((el) =>
+        (el.textContent || '').replace(/\s+/g, '').includes('课程考试')
+      );
+      if (byText) {
+        byText.click();
+        return true;
+      }
+    } catch (_) {
+      // Ignore click errors while DOM is settling
+    }
+    return false;
+  }
+
+  function isExamFormDocReady(d) {
+    if (!d) return false;
+    const xnxq = d.getElementById('xnxq');
+    const kslc = d.getElementById('kslc');
+    return Boolean(xnxq && kslc && xnxq.options && xnxq.options.length > 0);
+  }
+
+  function findExamFrameInDesk(rootDoc) {
+    try {
+      // 1. Check fast hidden loader iframe directly inside homes.action first
+      const fastLoader = rootDoc.getElementById('__gdbtu_exam_loader__');
+      if (fastLoader) {
+        try {
+          const ld = fastLoader.contentDocument;
+          const lHref = String((ld && ld.location && ld.location.href) || '');
+          const lTitle = String((ld && ld.title) || '');
+          if (lHref.includes('/cas/login') || lTitle.includes('统一身份认证')) {
+            return {
+              frmDesk: rootDoc.getElementById('frmDesk'),
+              deskDoc: null,
+              deskHref: '',
+              examDoc: null,
+              examWin: null,
+              loaderNeedsLogin: true,
+              loaderHref: lHref,
+            };
+          }
+          if (isExamFormDocReady(ld)) {
+            return {
+              frmDesk: rootDoc.getElementById('frmDesk'),
+              deskDoc: null,
+              deskHref: lHref,
+              examDoc: ld,
+              examWin: fastLoader.contentWindow || window,
+            };
+          }
+        } catch (_) {}
+      }
+
+      // 2. Fallback: inspect #frmDesk and any child iframes inside teacherstudentmenu.jsp
+      const frmDesk = rootDoc.getElementById('frmDesk');
+      const deskDoc = frmDesk && frmDesk.contentDocument;
+      if (!deskDoc) {
+        return { frmDesk: null, deskDoc: null, deskHref: '', examDoc: null, examWin: null };
+      }
+      let deskHref = '';
+      try {
+        deskHref = String((deskDoc.location && deskDoc.location.href) || '');
+      } catch (_) {}
+
+      if (isExamFormDocReady(deskDoc)) {
+        return {
+          frmDesk,
+          deskDoc,
+          deskHref,
+          examDoc: deskDoc,
+          examWin: frmDesk.contentWindow || window,
+        };
+      }
+
+      const iframes = Array.from(deskDoc.querySelectorAll('iframe'));
+      for (const fr of iframes) {
+        try {
+          const d = fr.contentDocument;
+          if (isExamFormDocReady(d)) {
+            return {
+              frmDesk,
+              deskDoc,
+              deskHref,
+              examDoc: d,
+              examWin: fr.contentWindow || window,
+            };
+          }
+        } catch (_) {}
+      }
+      return { frmDesk, deskDoc, deskHref, examDoc: null, examWin: null };
+    } catch (_) {
+      return { frmDesk: null, deskDoc: null, deskHref: '', examDoc: null, examWin: null };
+    }
+  }
+
+  function runInPlaceExamStep(rootDoc, rootWin) {
+    rootWin.__GDBTU_EXAM_FLOW_START__ = rootWin.__GDBTU_EXAM_FLOW_START__ || Date.now();
+    const elapsedMs = () => Date.now() - rootWin.__GDBTU_EXAM_FLOW_START__;
+
+    if (rootWin.__GDBTU_EXAM_RESULT__) {
+      const res = Object.assign({}, rootWin.__GDBTU_EXAM_RESULT__);
+      if (rootWin.__GDBTU_ALL_TIMETABLE__) {
+        res.courses = rootWin.__GDBTU_ALL_TIMETABLE__.courses;
+        res.unslottedCourses = rootWin.__GDBTU_ALL_TIMETABLE__.unslottedCourses;
+        res.semesterName = rootWin.__GDBTU_ALL_TIMETABLE__.semesterName;
+      }
+      return res;
+    }
+
+    const found = findExamFrameInDesk(rootDoc);
+    if (found.loaderNeedsLogin) {
+      try {
+        const el = rootDoc.getElementById('__gdbtu_exam_loader__');
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+      } catch (_) {}
+      return { stage: 'LOGIN_REQUIRED', href: found.loaderHref || '' };
+    }
+
+    if (found.examDoc && found.examWin) {
+      startExamScrapeTask(found.examDoc, found.examWin, rootWin);
+      return {
+        stage: 'WAITING_EXAMS',
+        progress: rootWin.__GDBTU_EXAM_PROGRESS__ || {
+          message: '正在查询考试安排...',
+          elapsedMs: elapsedMs(),
+        },
+      };
+    }
+
+    if (rootDoc.readyState === 'loading' || !rootDoc.body) {
+      return {
+        stage: 'WAITING_EXAMS',
+        progress: { message: '等待教务框架初始化...', elapsedMs: elapsedMs() },
+      };
+    }
+
+    // Fast path: mount a tiny same-origin hidden iframe directly to ksap.ksapb.html
+    // so we skip homepage.jsp, S204 teacherstudentmenu.jsp, and the default S20402 tab.
+    if (!rootWin.__GDBTU_EXAM_LOADER_FAILED__) {
+      let loader = rootDoc.getElementById('__gdbtu_exam_loader__');
+      if (!loader) {
+        try {
+          const directExamUrl = new rootWin.URL(
+            '../student/ksap.ksapb.html?menucode=S20403&bqflag=1',
+            rootWin.location.href
+          ).href;
+          loader = rootDoc.createElement('iframe');
+          loader.id = '__gdbtu_exam_loader__';
+          loader.src = directExamUrl;
+          loader.style.cssText =
+            'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;border:0;left:-9999px;top:-9999px;';
+          rootDoc.body.appendChild(loader);
+          rootWin.__GDBTU_EXAM_LOADER_AT__ = Date.now();
+          return {
+            stage: 'WAITING_EXAMS',
+            progress: { message: '正在直连加载考试安排表...', elapsedMs: elapsedMs() },
+          };
+        } catch (_) {
+          rootWin.__GDBTU_EXAM_LOADER_FAILED__ = true;
+        }
+      } else {
+        const loaderElapsed = Date.now() - (rootWin.__GDBTU_EXAM_LOADER_AT__ || Date.now());
+        if (loaderElapsed < 6000) {
+          return {
+            stage: 'WAITING_EXAMS',
+            progress: { message: '正在读取考试安排表...', elapsedMs: elapsedMs() },
+          };
+        }
+        // Fallback safety net if direct iframe timed out or was blocked
+        rootWin.__GDBTU_EXAM_LOADER_FAILED__ = true;
+      }
+    }
+
+    // Fallback path: wait until homes.action & homepage.jsp finish binding menu click listeners
+    if (rootDoc.readyState !== 'complete') {
+      return {
+        stage: 'WAITING_EXAMS',
+        progress: { message: '等待教务框架初始化...', elapsedMs: elapsedMs() },
+      };
+    }
+
+    const stillOnHomepage =
+      !found.deskHref ||
+      found.deskHref.includes('homepage.jsp') ||
+      found.deskHref === 'about:blank';
+
+    // Only click S204 while #frmDesk is still on homepage.jsp (never interrupt once navigated!)
+    if (stillOnHomepage) {
+      const now = Date.now();
+      const lastClickAt = rootWin.__GDBTU_S204_AT__ || 0;
+      if (!rootWin.__GDBTU_CLICKED_S204__ || now - lastClickAt > 2500) {
+        if (clickExamArrangementMenu(rootDoc)) {
+          rootWin.__GDBTU_CLICKED_S204__ = true;
+          rootWin.__GDBTU_S204_AT__ = now;
+        }
+      }
+      return {
+        stage: 'WAITING_EXAMS',
+        progress: { message: '正在进入课程考试菜单...', elapsedMs: elapsedMs() },
+      };
+    }
+
+    if (found.deskDoc && found.deskDoc.readyState === 'complete') {
+      const now = Date.now();
+      const lastKsapAt = rootWin.__GDBTU_KSAP_AT__ || 0;
+      if (!rootWin.__GDBTU_CLICKED_KSAP__ || now - lastKsapAt > 1800) {
+        const ksapLink =
+          found.deskDoc.querySelector('a[title="考试安排表"]') ||
+          found.deskDoc.querySelector('a[onclick*="S20403"]') ||
+          Array.from(found.deskDoc.querySelectorAll('a')).find((el) =>
+            (el.textContent || '').replace(/\s+/g, '').includes('考试安排表')
+          );
+        if (ksapLink) {
+          ksapLink.click();
+          rootWin.__GDBTU_CLICKED_KSAP__ = true;
+          rootWin.__GDBTU_KSAP_AT__ = now;
+          return {
+            stage: 'WAITING_EXAMS',
+            progress: { message: '已打开考试安排表，等待加载...', elapsedMs: elapsedMs() },
+          };
+        }
+      }
+    }
+
+    return {
+      stage: 'WAITING_EXAMS',
+      progress: {
+        message: '正在加载考试安排页...',
+        deskHref: found.deskHref || '',
+        readyState: rootDoc.readyState || '',
+        elapsedMs: elapsedMs(),
+      },
+    };
+  }
+
+  function probeWebViewState(config, mode) {
+    const syncMode = mode || 'timetable'; // 'timetable' | 'exam' | 'all'
     const href = String(window.location.href || '');
     const title = String(document.title || '');
     const urls = (config && config.urls) || {};
@@ -443,22 +1268,85 @@
       };
     }
 
+    // 2b. Exam schedule page (`ksap.ksapb.html`) opened directly after timetable sync.
+    if (href.includes(urls.pcExamMarker || 'ksap.ksapb.html')) {
+      const saved = loadSavedTimetable();
+      if (window.__GDBTU_EXAM_RESULT__) {
+        return attachSavedCourses(Object.assign({}, window.__GDBTU_EXAM_RESULT__), saved);
+      }
+      const xnxqSel = document.getElementById('xnxq');
+      if (!hasUsableSemesterOptions(xnxqSel)) {
+        window.__GDBTU_EXAM_PAGE_TICKS__ = (window.__GDBTU_EXAM_PAGE_TICKS__ || 0) + 1;
+        const pgTicks = window.__GDBTU_EXAM_PAGE_TICKS__;
+        if (pgTicks === 3 || pgTicks === 8 || pgTicks === 15) {
+          try { if (typeof window.cGrade === 'function') window.cGrade(); } catch (_) {}
+          try { if (xnxqSel) xnxqSel.dispatchEvent(new Event('change', { bubbles: true })); } catch (_) {}
+        }
+        if (pgTicks >= 40) {
+          const selTxt = xnxqSel && xnxqSel.options
+            ? Array.from(xnxqSel.options).map((o) => `${o.value}=${(o.textContent || '').trim()}`).join(',')
+            : '无 xnq 下拉框';
+          const errRes = attachSavedCourses({
+            stage: 'EXAM_ERROR',
+            error: `考试安排页加载超时：未出现学年学期选项（${selTxt || '空'}）；页面=${String(document.title || '').slice(0, 40)}`,
+            exams: [],
+            semesters: [],
+          }, saved);
+          window.__GDBTU_EXAM_RESULT__ = errRes;
+          return errRes;
+        }
+        return { stage: 'WAITING_EXAMS', progress: { message: '正在等待考试查询页加载学年学期...' } };
+      }
+      if (!window.__GDBTU_EXAM_TASK_STARTED__) {
+        startExamScrapeTask(document, window, window);
+      }
+      return {
+        stage: 'WAITING_EXAMS',
+        progress: window.__GDBTU_EXAM_PROGRESS__ || { message: '正在查询考试安排...' },
+      };
+    }
+
     // 3. PC portal home (`homes.action`):
-    //    (a) Read calendar from homepage.jsp once -> report CALENDAR_READY_NAVIGATE with empty url
-    //    (b) Click S203 (`教学安排`) in-page so Kingo loads #frmDesk -> #frame_1 -> #frmReport with valid Referer
-    //    (c) Poll nested #frmReport until >= 2 tables exist -> parse and return DONE
+    //    Stay inside `homes.action` for BOTH timetable (S203) and exams (S204)
+    //    so Kingo's Referer/frame check always passes without top-level redirect!
     if (href.includes(urls.pcHomeMarker || '/frame/homes.action')) {
+      if (syncMode === 'exam') {
+        return runInPlaceExamStep(document, window);
+      }
+
+      if (syncMode === 'all' && window.__GDBTU_ALL_TIMETABLE__) {
+        saveAllTimetable(window.__GDBTU_ALL_TIMETABLE__);
+        return {
+          stage: 'EXAM_NAVIGATE',
+          url: getExamUrl(urls),
+          semesterName: window.__GDBTU_ALL_TIMETABLE__.semesterName || null,
+        };
+      }
+
       // Check if report is ALREADY loaded inside #frmDesk -> #frame_1 -> #frmReport
       const nested = findNestedReportDocument(document);
       if (nested.reportDoc && nested.reportDoc.querySelectorAll('table').length >= 2) {
         const parsed = parseKingoReportDocument(nested.reportDoc);
         if (parsed.courses.length > 0 || parsed.unslottedCourses.length > 0) {
+          const semName =
+            nested.semesterName ||
+            (window.__GDBTU_CALENDAR__ && window.__GDBTU_CALENDAR__.semesterName) ||
+            null;
+          if (syncMode === 'all') {
+            saveAllTimetable({
+              semesterName: semName,
+              courses: parsed.courses,
+              unslottedCourses: parsed.unslottedCourses,
+            });
+            return {
+              stage: 'EXAM_NAVIGATE',
+              url: getExamUrl(urls),
+              semesterName: semName,
+            };
+          }
           return {
             stage: 'DONE',
-            semesterName:
-              nested.semesterName ||
-              (window.__GDBTU_CALENDAR__ && window.__GDBTU_CALENDAR__.semesterName) ||
-              null,
+            semesterName: semName,
             courses: parsed.courses,
             unslottedCourses: parsed.unslottedCourses,
           };
@@ -530,6 +1418,14 @@
         const reportDoc = frmReport.contentDocument;
         const parsed = parseKingoReportDocument(reportDoc);
         if (parsed.courses.length > 0 || parsed.unslottedCourses.length > 0) {
+          if (syncMode === 'all') {
+            saveAllTimetable({
+              semesterName,
+              courses: parsed.courses,
+              unslottedCourses: parsed.unslottedCourses,
+            });
+            return { stage: 'EXAM_NAVIGATE', url: getExamUrl(urls), semesterName };
+          }
           return {
             stage: 'DONE',
             semesterName,
@@ -559,10 +1455,13 @@
   }
 
   const api = {
-    version: '2026.12.06.3',
+    version: '2026.12.20.13',
     expandWeeks,
     parseCourseBlockHtml,
     parseKingoReportDocument,
+    parseExamTime,
+    parseExamLocation,
+    parseKingoExamDocument,
     computeSemesterStartMonday,
     extractCalendarFromHomesDocument,
     probeWebViewState,

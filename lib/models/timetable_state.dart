@@ -1,5 +1,6 @@
 import 'app_config.dart';
 import 'course.dart';
+import 'exam.dart';
 
 class DayScheduleView {
   final DateTime date;
@@ -47,6 +48,9 @@ class WeekCourseOverride {
       };
 }
 
+/// 学期总周数固定为 20 周（与同步页默认一致，不再跟随教务页面解析出的 30 周）。
+const int kSemesterTotalWeeks = 20;
+
 class TimetableData {
   final String semesterName;
   final String semesterStartMonday; // YYYY-MM-DD
@@ -54,6 +58,7 @@ class TimetableData {
   final DateTime? lastSyncedAt;
   final List<CourseItem> courses;
   final List<UnslottedCourse> unslottedCourses;
+  final List<ExamItem> exams;
 
   /// Course names marked as 免听 (exempt from attendance). All slots of these
   /// courses stay hidden across future refreshes and receive no reminders.
@@ -80,6 +85,7 @@ class TimetableData {
     this.lastSyncedAt,
     required this.courses,
     this.unslottedCourses = const [],
+    this.exams = const [],
     this.exemptCourseNames = const [],
     this.weekCourseOverrides = const [],
     this.campusId = AppRemoteConfig.campusXinghu,
@@ -288,6 +294,7 @@ class TimetableData {
     DateTime? lastSyncedAt,
     List<CourseItem>? courses,
     List<UnslottedCourse>? unslottedCourses,
+    List<ExamItem>? exams,
     List<String>? exemptCourseNames,
     List<WeekCourseOverride>? weekCourseOverrides,
     String? campusId,
@@ -308,10 +315,11 @@ class TimetableData {
     return TimetableData(
       semesterName: semesterName ?? this.semesterName,
       semesterStartMonday: semesterStartMonday ?? this.semesterStartMonday,
-      totalWeeks: totalWeeks ?? this.totalWeeks,
+      totalWeeks: totalWeeks ?? kSemesterTotalWeeks,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       courses: courses ?? this.courses,
       unslottedCourses: unslottedCourses ?? this.unslottedCourses,
+      exams: exams ?? this.exams,
       exemptCourseNames: exemptCourseNames ?? this.exemptCourseNames,
       weekCourseOverrides: weekCourseOverrides ?? this.weekCourseOverrides,
       campusId: nextCampus,
@@ -332,7 +340,7 @@ class TimetableData {
     return TimetableData(
       semesterName: config.semesterFallback.name,
       semesterStartMonday: config.semesterFallback.startMonday,
-      totalWeeks: config.semesterFallback.totalWeeks,
+      totalWeeks: kSemesterTotalWeeks,
       courses: const [],
       unslottedCourses: const [],
       exemptCourseNames: const [],
@@ -350,6 +358,11 @@ class TimetableData {
         ((json['unslottedCourses'] as List<dynamic>?) ?? const [])
             .map((e) => UnslottedCourse.fromJson(e as Map<String, dynamic>))
             .toList();
+    final parsedExams = ((json['exams'] as List<dynamic>?) ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ExamItem.fromJson)
+        .where((e) => e.subject.isNotEmpty && e.dateOnly != null)
+        .toList();
     final campusId =
         json['campusId'] as String? ?? AppRemoteConfig.campusXinghu;
     final schedules = _parseCustomSchedules(json, campusId);
@@ -358,13 +371,13 @@ class TimetableData {
           fallbackConfig.semesterFallback.name,
       semesterStartMonday: json['semesterStartMonday'] as String? ??
           fallbackConfig.semesterFallback.startMonday,
-      totalWeeks: (json['totalWeeks'] as num?)?.toInt() ??
-          fallbackConfig.semesterFallback.totalWeeks,
+      totalWeeks: kSemesterTotalWeeks,
       lastSyncedAt: json['lastSyncedAt'] != null
           ? DateTime.tryParse(json['lastSyncedAt'] as String)
           : null,
       courses: parsedCourses,
       unslottedCourses: parsedUnslotted,
+      exams: parsedExams,
       exemptCourseNames:
           ((json['exemptCourseNames'] as List<dynamic>?) ?? const [])
               .map((e) => e.toString())
@@ -439,6 +452,7 @@ class TimetableData {
         'lastSyncedAt': lastSyncedAt?.toIso8601String(),
         'courses': courses.map((e) => e.toJson()).toList(),
         'unslottedCourses': unslottedCourses.map((e) => e.toJson()).toList(),
+        'exams': exams.map((e) => e.toJson()).toList(),
         'exemptCourseNames': exemptCourseNames,
         if (weekCourseOverrides.isNotEmpty)
           'weekCourseOverrides':

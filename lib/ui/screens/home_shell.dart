@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import '../../app.dart';
 import '../../models/app_config.dart';
 import '../../models/course.dart';
+import '../../models/exam.dart';
 import '../widgets/aurora_background.dart';
 import '../widgets/course_detail_sheet.dart';
 import '../widgets/course_editor_sheet.dart';
 import '../widgets/course_fly_overlay.dart';
+import '../widgets/exam_editor_sheet.dart';
+import 'exam_screen.dart';
 import 'onboarding_screen.dart';
 import 'settings_screen.dart';
 import 'today_screen.dart';
@@ -24,13 +27,14 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _tabIndex = 0; // 0 = 今日 (Default Home), 1 = 周课表
+  int _tabIndex = 0; // 0 = 单日 (Default Home), 1 = 周课表, 2 = 考试安排
   final GlobalKey<WeekScreenState> _weekKey = GlobalKey<WeekScreenState>();
   // 设置按钮的 key：打开设置时取其中心作圆形扩散原点。
   final GlobalKey _settingsButtonKey = GlobalKey();
   bool _settingsOpen = false; // 防快速连点叠两层设置页
   String? _flyingCourseId;
-  Color? _heroAccentColor;
+  Color? _todayAccentColor;
+  Color? _examAccentColor;
 
   static const _defaultAuroraStops = [
     Color(0xFF10B981),
@@ -122,7 +126,6 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _openAddCourse() async {
-    final screenSize = MediaQuery.of(context).size;
     final created = await showModalBottomSheet<CourseItem>(
       context: context,
       isScrollControlled: true,
@@ -132,7 +135,11 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
     if (created == null || !mounted) return;
+    await _afterCourseCreated(created);
+  }
 
+  Future<void> _afterCourseCreated(CourseItem created) async {
+    final screenSize = MediaQuery.of(context).size;
     // 1. Hide target cell while bubble is in flight & switch to Week Grid
     setState(() {
       _flyingCourseId = created.id;
@@ -168,6 +175,51 @@ class _HomeShellState extends State<HomeShell> {
     _weekKey.currentState?.triggerLandPulse(created.id);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('已添加课程「${created.name}」')),
+    );
+  }
+
+  Future<void> _openAddEntry() async {
+    if (_tabIndex != 2) {
+      await _openAddCourse();
+      return;
+    }
+    final result = await showModalBottomSheet<ExamEditorResult>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => ExamEditorSheet(
+        initialColorIndex: widget.controller.resolveExamColorIndex(''),
+      ),
+    );
+    final created = result?.exam;
+    if (created == null || !mounted) return;
+    await widget.controller.upsertExam(created);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已添加考试「${created.subject}」')),
+    );
+  }
+
+  Future<void> _openEditExam(ExamItem exam) async {
+    final result = await showModalBottomSheet<ExamEditorResult>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => ExamEditorSheet(existing: exam),
+    );
+    if (result == null || !mounted) return;
+    if (result.deleted) {
+      await widget.controller.deleteExam(exam.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('已删除考试「${exam.subject}」')),
+      );
+      return;
+    }
+    final edited = result.exam;
+    if (edited == null) return;
+    await widget.controller.upsertExam(edited);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('已保存考试「${edited.subject}」')),
     );
   }
 
@@ -368,6 +420,8 @@ class _HomeShellState extends State<HomeShell> {
         final data = widget.controller.data;
         final config = widget.controller.config;
         final isDark = Theme.of(context).brightness == Brightness.dark;
+        final activeAccent =
+            _tabIndex == 2 ? _examAccentColor : _todayAccentColor;
 
         return Stack(
           children: [
@@ -378,8 +432,8 @@ class _HomeShellState extends State<HomeShell> {
             ),
             Positioned.fill(
               child: AuroraBackground(
-                colorStops: _heroAccentColor != null
-                    ? AuroraBackground.paletteFromAccent(_heroAccentColor!)
+                colorStops: activeAccent != null
+                    ? AuroraBackground.paletteFromAccent(activeAccent)
                     : _defaultAuroraStops,
                 amplitude: 1.0,
                 blend: 0.5,
@@ -407,9 +461,9 @@ class _HomeShellState extends State<HomeShell> {
                     onPressed: () => _openSyncWithOnboarding(),
                   ),
                   IconButton(
-                    tooltip: '手动加课',
+                    tooltip: _tabIndex == 2 ? '添加考试' : '添加课程',
                     icon: const Icon(Icons.add_rounded),
-                    onPressed: _openAddCourse,
+                    onPressed: _openAddEntry,
                   ),
                   IconButton(
                     key: _settingsButtonKey,
@@ -431,8 +485,8 @@ class _HomeShellState extends State<HomeShell> {
                       onAddManualTap: _openAddCourse,
                       onCourseTap: _openCourseDetail,
                       onHeroAccentChanged: (accent) {
-                        if (_heroAccentColor != accent) {
-                          setState(() => _heroAccentColor = accent);
+                        if (_todayAccentColor != accent) {
+                          setState(() => _todayAccentColor = accent);
                         }
                       },
                     ),
@@ -469,6 +523,18 @@ class _HomeShellState extends State<HomeShell> {
                       hiddenFlyingCourseId: _flyingCourseId,
                     ),
                   ),
+                  RepaintBoundary(
+                    child: ExamScreen(
+                      key: const ValueKey('tab_exam'),
+                      data: data,
+                      onExamTap: _openEditExam,
+                      onHeroAccentChanged: (accent) {
+                        if (_examAccentColor != accent) {
+                          setState(() => _examAccentColor = accent);
+                        }
+                      },
+                    ),
+                  ),
                 ],
               ),
               bottomNavigationBar: NavigationBar(
@@ -484,6 +550,11 @@ class _HomeShellState extends State<HomeShell> {
                     icon: Icon(Icons.calendar_view_week_outlined),
                     selectedIcon: Icon(Icons.calendar_view_week_rounded),
                     label: '周课表',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.assignment_outlined),
+                    selectedIcon: Icon(Icons.assignment_rounded),
+                    label: '考试安排',
                   ),
                 ],
               ),

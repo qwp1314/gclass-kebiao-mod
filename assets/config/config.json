@@ -19,7 +19,9 @@
       "gsjwc.gdbtu.edu.cn",
       "gsjw.gdbtu.edu.cn"
     ],
-    "parserScriptUrl": "https://arousx.fun/kebiao/parser.js"
+    "parserScriptUrl": "https://arousx.fun/kebiao/parser.js",
+    "pcExamUrl": "https://vpn.gdbtu.edu.cn/https/77726476706e69737468656265737421f7e44b8b247e6f547c1c9ce29d51367b5c4e/student/ksap.ksapb.html?menucode=S20403&bqflag=1",
+    "pcExamMarker": "ksap.ksapb.html"
   },
   "semesterFallback": {
     "name": "2026-2027学年第一学期",

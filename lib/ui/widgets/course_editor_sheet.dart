@@ -7,12 +7,14 @@ class CourseEditorSheet extends StatefulWidget {
   final CourseItem? existing;
   final int defaultDayOfWeek;
   final int totalWeeks;
+  final bool embedded;
 
   const CourseEditorSheet({
     super.key,
     this.existing,
     this.defaultDayOfWeek = 1,
     this.totalWeeks = 20,
+    this.embedded = false,
   });
 
   @override
@@ -140,36 +142,8 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
     Navigator.of(context).pop(result);
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isEdit = widget.existing != null;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
-      child: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    isEdit ? '微调课程' : '手动添加课程',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              if (isEdit && widget.existing!.source == CourseSource.synced)
+  List<Widget> _fieldWidgets(BuildContext context, bool isEdit) {
+    return [              if (isEdit && widget.existing!.source == CourseSource.synced)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Text(
@@ -373,6 +347,48 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
                   child: Text(isEdit ? '保存修改' : '添加到课表'),
                 ),
               ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isEdit = widget.existing != null;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    if (widget.embedded) {
+      return Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _fieldWidgets(context, isEdit),
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
+      child: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    isEdit ? '微调课程' : '手动添加课程',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              ..._fieldWidgets(context, isEdit),
             ],
           ),
         ),

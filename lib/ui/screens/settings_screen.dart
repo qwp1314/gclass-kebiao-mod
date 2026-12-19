@@ -575,7 +575,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 const Divider(height: 1),
                 SwitchListTile(
                   title: const Text('开启 App 本地课前通知'),
-                  subtitle: const Text('由原生系统闹钟唤醒推送，可与系统日历同时或单独开启'),
+                  subtitle: const Text('由原生系统闹钟唤醒推送（含上课与考试提醒）'),
                   value: data.reminderEnabled,
                   onChanged: widget.onReminderToggled,
                 ),

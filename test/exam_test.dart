@@ -1,0 +1,131 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gdbtu_kebiao/models/exam.dart';
+import 'package:gdbtu_kebiao/models/timetable_state.dart';
+import 'package:gdbtu_kebiao/ui/screens/exam_screen.dart';
+import 'package:gdbtu_kebiao/ui/theme/app_theme.dart';
+import 'package:gdbtu_kebiao/ui/widgets/exam_editor_sheet.dart';
+
+void main() {
+  test('ExamItem json roundtrip & time normalization', () {
+    final e = ExamItem(
+      id: 'exam_1',
+      subject: '高等数学A（一）',
+      date: '2026-12-29',
+      startTime: ExamItem.normalizeTime('8:5'),
+      endTime: ExamItem.normalizeTime('10:30'),
+      location: '致知楼410',
+      seat: '23',
+      colorIndex: 3,
+      colorPinned: true,
+    );
+    expect(e.startTime, '08:05');
+    final back = ExamItem.fromJson(e.toJson());
+    expect(back.subject, e.subject);
+    expect(back.date, e.date);
+    expect(back.startTime, '08:05');
+    expect(back.endTime, '10:30');
+    expect(back.colorIndex, 3);
+    expect(back.colorPinned, isTrue);
+    expect(back.seat, '23');
+    expect(back.source, ExamSource.manual);
+  });
+
+  testWidgets('ExamScreen renders hero, filters and cards without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final now = DateTime.now();
+    String d(int plus) => ExamItem.formatDate(now.add(Duration(days: plus)));
+    final data = TimetableData(
+      semesterName: '2026-2027学年第一学期',
+      semesterStartMonday: '2026-08-31',
+      totalWeeks: 20,
+      courses: const [],
+      exams: [
+        ExamItem(
+          id: 'e1',
+          subject: '高等数学A（一）',
+          date: d(12),
+          startTime: '08:30',
+          endTime: '10:30',
+          location: '致知楼410',
+          seat: '23',
+          colorIndex: 0,
+        ),
+        ExamItem(
+          id: 'e2',
+          subject: '大学英语（三）',
+          date: d(14),
+          startTime: '14:30',
+          endTime: '16:30',
+          location: '信义楼304',
+          seat: '07',
+          colorIndex: 1,
+        ),
+        ExamItem(
+          id: 'e3',
+          subject: '已考完的科目',
+          date: d(-2),
+          startTime: '09:00',
+          endTime: '11:00',
+          location: '明辨楼302',
+          seat: '',
+          colorIndex: 2,
+        ),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: ExamScreen(
+          data: data,
+          onExamTap: (_) {},
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.takeException(), isNull);
+    expect(find.text('考试安排'), findsOneWidget);
+    expect(find.text('+ 添加考试'), findsNothing);
+    expect(find.text('高等数学A（一）'), findsWidgets);
+    expect(find.text('座位 23'), findsOneWidget);
+    await tester.tap(find.text('已结束 1'));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('已考完的科目'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('ExamEditorSheet fields render without overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: const Scaffold(
+        body: Align(
+          alignment: Alignment.bottomCenter,
+          child: ExamEditorSheet(),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    expect(find.text('添加考试'), findsOneWidget);
+    expect(find.text('考试科目 *'), findsOneWidget);
+    expect(find.text('考场'), findsOneWidget);
+    expect(find.text('座位号'), findsOneWidget);
+    expect(find.text('备注（可选）'), findsOneWidget);
+    expect(find.text('卡片色系'), findsOneWidget);
+    expect(find.text('考试形式'), findsNothing);
+    expect(find.text('考场号'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+}
