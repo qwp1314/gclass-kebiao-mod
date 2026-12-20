@@ -17,6 +17,8 @@ class SyncPayload {
   final String? semesterName;
   final String? semesterStartMonday;
   final int? totalWeeks;
+  final int? currentWeek;
+  final List<BellPeriod> bellSchedule;
 
   const SyncPayload({
     required this.courses,
@@ -26,6 +28,8 @@ class SyncPayload {
     this.semesterName,
     this.semesterStartMonday,
     this.totalWeeks,
+    this.currentWeek,
+    this.bellSchedule = const [],
   });
 }
 
@@ -68,6 +72,8 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
   String? _detectedSemesterName;
   String? _detectedStartMonday;
   int? _detectedTotalWeeks;
+  int? _detectedCurrentWeek;
+  List<BellPeriod> _detectedBellSchedule = const [];
 
   String? _lastRedirectedTarget;
   DateTime? _lastRedirectAt;
@@ -286,6 +292,34 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
         .any((allowed) => host == allowed.toLowerCase());
   }
 
+  List<BellPeriod> _parseBellSchedule(dynamic raw) {
+    if (raw is! List) return const [];
+    final out = <BellPeriod>[];
+    for (final item in raw) {
+      if (item is Map) {
+        try {
+          final b = BellPeriod.fromJson(Map<String, dynamic>.from(item));
+          if (b.period > 0 && b.start.isNotEmpty && b.end.isNotEmpty) out.add(b);
+        } catch (_) {}
+      }
+    }
+    out.sort((a, b) => a.period.compareTo(b.period));
+    return out;
+  }
+
+  void _captureSyncMetadata(Map<String, dynamic> state) {
+    final sem = (state['semesterName'] as String?)?.trim();
+    if (sem != null && sem.isNotEmpty) _detectedSemesterName = sem;
+    final start = (state['semesterStartMonday'] as String?)?.trim();
+    if (start != null && start.isNotEmpty) _detectedStartMonday = start;
+    final weeks = (state['totalWeeks'] as num?)?.toInt();
+    if (weeks != null && weeks > 0) _detectedTotalWeeks = weeks;
+    final cw = (state['currentWeek'] as num?)?.toInt();
+    if (cw != null && cw > 0) _detectedCurrentWeek = cw;
+    final bell = _parseBellSchedule(state['bellSchedule']);
+    if (bell.isNotEmpty) _detectedBellSchedule = bell;
+  }
+
   String _formatExamDebug(dynamic raw) {
     if (raw is! Map) return '$raw';
     final m = Map<String, dynamic>.from(raw);
@@ -388,12 +422,8 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
 
         case 'CALENDAR_READY_NAVIGATE':
           final cal = state['calendar'] as Map<String, dynamic>?;
-          if (cal != null) {
-            _detectedStartMonday = cal['startMonday'] as String?;
-            _detectedTotalWeeks = (cal['totalWeeks'] as num?)?.toInt();
-            _detectedSemesterName = cal['semesterName'] as String?;
-          }
-          final wk = cal?['currentWeek'];
+          if (cal != null) _captureSyncMetadata(cal);
+          final wk = _detectedCurrentWeek;
           final target = state['url'] as String?;
           setState(() {
             _hideWebViewWithMetaBalls = true;
@@ -537,8 +567,8 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
           _finished = true;
           _probeTimer?.cancel();
           _slowFallbackTimer?.cancel();
-          final semName =
-              (state['semesterName'] as String?) ?? _detectedSemesterName;
+          _captureSyncMetadata(state);
+          final semName = _detectedSemesterName;
 
           // Blank the DOM and completely unmount the Android PlatformView WebView
           // immediately when the green checkmark appears (950ms BEFORE pop()),
@@ -609,6 +639,8 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
                 semesterName: semName,
                 semesterStartMonday: _detectedStartMonday,
                 totalWeeks: _detectedTotalWeeks,
+                currentWeek: _detectedCurrentWeek,
+                bellSchedule: _detectedBellSchedule,
               ),
             );
           }

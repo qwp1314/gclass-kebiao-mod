@@ -80,7 +80,12 @@ class _HomeShellState extends State<HomeShell> {
     final mergeResult = await widget.controller.applySyncPayload(payload);
     if (!mounted) return;
 
+    final syncedData = widget.controller.data;
     final parts = <String>['同步完成：${mergeResult.syncedCount} 条排课'];
+    parts.add(
+      '${syncedData.semesterName} · 共 ${syncedData.totalWeeks} 周 · '
+      '${AppRemoteConfig.campusDisplayName(syncedData.campusId)}作息',
+    );
     if (mergeResult.preservedManualCount > 0) {
       parts.add('已保留 ${mergeResult.preservedManualCount} 门手动课');
     }

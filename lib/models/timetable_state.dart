@@ -315,7 +315,7 @@ class TimetableData {
     return TimetableData(
       semesterName: semesterName ?? this.semesterName,
       semesterStartMonday: semesterStartMonday ?? this.semesterStartMonday,
-      totalWeeks: totalWeeks ?? kSemesterTotalWeeks,
+      totalWeeks: totalWeeks ?? this.totalWeeks,
       lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
       courses: courses ?? this.courses,
       unslottedCourses: unslottedCourses ?? this.unslottedCourses,
@@ -340,7 +340,7 @@ class TimetableData {
     return TimetableData(
       semesterName: config.semesterFallback.name,
       semesterStartMonday: config.semesterFallback.startMonday,
-      totalWeeks: kSemesterTotalWeeks,
+      totalWeeks: config.semesterFallback.totalWeeks,
       courses: const [],
       unslottedCourses: const [],
       exemptCourseNames: const [],
@@ -371,7 +371,7 @@ class TimetableData {
           fallbackConfig.semesterFallback.name,
       semesterStartMonday: json['semesterStartMonday'] as String? ??
           fallbackConfig.semesterFallback.startMonday,
-      totalWeeks: kSemesterTotalWeeks,
+      totalWeeks: ((json['totalWeeks'] as num?)?.toInt() ?? fallbackConfig.semesterFallback.totalWeeks).clamp(1, 30),
       lastSyncedAt: json['lastSyncedAt'] != null
           ? DateTime.tryParse(json['lastSyncedAt'] as String)
           : null,

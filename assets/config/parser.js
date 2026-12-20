@@ -1,6 +1,6 @@
 /**
  * GDBTU (广东工商职业技术大学) Kingo PC Timetable Parser & Auto-Sync Helper
- * Version: 2026.12.20.15
+ * Version: 2026.12.20.20
  *
  * Runs locally inside the Flutter InAppWebView. Zero credentials or PII are ever
  * collected or transmitted outside the device.
@@ -11,7 +11,9 @@
   function decodeHtmlEntities(str) {
     if (!str) return '';
     return String(str)
-      .replace(/&nbsp;/gi, ' ')
+      .replace(/&nbsp;|&ensp;|&emsp;|&thinsp;/gi, ' ')
+      .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+      .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(parseInt(dec, 10)))
       .replace(/&amp;/gi, '&')
       .replace(/&lt;/gi, '<')
       .replace(/&gt;/gi, '>')
@@ -295,6 +297,585 @@
   }
 
   /**
+   * Parse a Kingo list-view timetable HTML string (GBK already decoded by caller).
+   *
+   * Verified on GDBTU Kingo list endpoint:
+   *   GET ../wsxk/xkjg.ckdgxsxdkchj_data10319.jsp?params=Base64(xn=2026&xq=0&xh=学号)
+   *
+   * Unlike the 2D grid, this table has one row per course and a "上课时间地点"
+   * column with entries joined by full-width semicolons:
+   *   1-5,7-16周 三[7-8] 教学楼2-211 传感器与检测技术实验室(55)
+   *   1-16周                       <- online / time-TBD course
+   */
+  function parseKingoListTimeLocationSegment(segment) {
+    const text = String(segment || '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text) return null;
+
+    // Locate "{星期}[节次]" first; everything before it is the week expression.
+    const m = text.match(
+      /(?:^|\s)(?:星期|周)?([一二三四五六日天])\s*[\[［]\s*(\d+)\s*(?:[-~～—–－至]\s*(\d+))?\s*[\]］]\s*(.*)$/
+    );
+    if (!m) return null;
+
+    const before = text.slice(0, m.index).trim();
+    if (!before) return null;
+
+    let parity = '';
+    const weeksClean = before
+      .replace(/[（(]?\s*(单|双)\s*周?\s*[）)]?/g, (_, p) => {
+        parity = p;
+        return ' ';
+      })
+      .replace(/周/g, ' ')
+      .trim();
+    const weeks = expandWeeks(weeksClean, parity);
+    if (!weeks.length) return null;
+
+    const dayMap = {
+      一: 1,
+      二: 2,
+      三: 3,
+      四: 4,
+      五: 5,
+      六: 6,
+      日: 7,
+      天: 7,
+    };
+    const dayOfWeek = dayMap[m[1]];
+    const startPeriod = parseInt(m[2], 10);
+    const endPeriod = m[3] ? parseInt(m[3], 10) : startPeriod;
+    if (!dayOfWeek || isNaN(startPeriod) || isNaN(endPeriod) || startPeriod > 10 || endPeriod > 10) {
+      return null;
+    }
+
+    // Trailing "(55)" / "（55）" is classroom capacity, not part of the room name.
+    let location = (m[4] || '')
+      .replace(/\s*[\(（]\s*\d+\s*[\)）]\s*$/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const weeksDisplay = weeksClean.replace(/\s+/g, '');
+    const weeksText = parity ? `${weeksDisplay} ${parity}周` : `${weeksDisplay}周`;
+    return {
+      dayOfWeek,
+      startPeriod,
+      endPeriod,
+      weeks,
+      weeksText,
+      parity: parity === '单' ? 'odd' : parity === '双' ? 'even' : 'all',
+      location,
+    };
+  }
+
+  function parseKingoListHtml(html) {
+    const raw = String(html || '');
+    const tableRegex = /<table\b[^>]*>[\s\S]*?<\/table>/gi;
+    let match;
+    let tableHtml = '';
+    let fallbackTable = '';
+    while ((match = tableRegex.exec(raw)) !== null) {
+      const block = match[0];
+      if (block.includes('上课时间地点') && block.includes('选课状态')) {
+        tableHtml = block;
+        break;
+      }
+      if (!fallbackTable && block.includes('上课时间地点')) fallbackTable = block;
+    }
+    if (!tableHtml) tableHtml = fallbackTable;
+    if (!tableHtml) return { courses: [], unslottedCourses: [] };
+
+    const tbodyMatch = tableHtml.match(/<tbody\b[^>]*>([\s\S]*?)<\/tbody>/i);
+    const rowSource = tbodyMatch
+      ? tbodyMatch[1]
+      : tableHtml.replace(/<thead\b[^>]*>[\s\S]*?<\/thead>/gi, '');
+    const rows = rowSource.match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi) || [];
+
+    const courses = [];
+    const unslottedCourses = [];
+    const seenKeys = new Set();
+    const seenUnslotted = new Set();
+
+    for (const row of rows) {
+      const cellMatches = row.match(/<td\b[^>]*>[\s\S]*?<\/td>/gi) || [];
+      if (cellMatches.length < 11) continue;
+      // Ignore the hidden trace columns appended after the 12 visible columns.
+      const cells = cellMatches.slice(0, 12).map((cell) =>
+        decodeHtmlEntities(
+          cell
+            .replace(/^<td\b[^>]*>/i, '')
+            .replace(/<\/td>$/i, '')
+            .replace(/<br\s*\/?>/gi, ' ')
+            .replace(/<[^>]+>/g, ' ')
+        ).replace(/\s+/g, ' ').trim()
+      );
+
+      if (!cells[0] || cells[0].includes('上课班级')) continue;
+      const rawCourse = cells[2] || '';
+      if (!rawCourse) continue;
+
+      const courseMatch = rawCourse.match(/^\[([^\]]+)\]\s*(.*)$/);
+      const courseCode = courseMatch ? courseMatch[1].trim() : '';
+      const name = (courseMatch ? courseMatch[2] : rawCourse).trim();
+      if (!name) continue;
+
+      const status = (cells[7] || '').trim();
+      // Skip dropped / unselected rows when the platform includes them.
+      if (status && !status.includes('选中')) continue;
+
+      const teacher = (cells[6] || '')
+        .replace(/\[[^\]]*\]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const classCode = (cells[0] || '').trim();
+      const hours = (cells[3] || '').trim();
+      const credits = (cells[4] || '').trim();
+      const courseType = (cells[5] || '').trim();
+      const timeLocationRaw = (cells[10] || '').replace(/\s+/g, ' ').trim();
+      const note = (cells[11] || '').trim();
+
+      const segments = timeLocationRaw
+        ? timeLocationRaw.split(/[；;\n]+/).map((x) => x.trim()).filter(Boolean)
+        : [];
+      const parsedSegments = segments
+        .map(parseKingoListTimeLocationSegment)
+        .filter(Boolean);
+
+      if (parsedSegments.length > 0) {
+        for (const seg of parsedSegments) {
+          const dedupKey = [
+            name,
+            seg.dayOfWeek,
+            seg.startPeriod,
+            seg.endPeriod,
+            seg.weeks.join(','),
+            seg.location,
+            teacher,
+          ].join('|');
+          if (seenKeys.has(dedupKey)) continue;
+          seenKeys.add(dedupKey);
+          courses.push({
+            name,
+            teacher,
+            dayOfWeek: seg.dayOfWeek,
+            startPeriod: seg.startPeriod,
+            endPeriod: seg.endPeriod,
+            weeks: seg.weeks,
+            weeksText: seg.weeksText,
+            parity: seg.parity,
+            location: seg.location,
+            courseCode,
+            credits,
+            classCode,
+            courseType,
+            selectionStatus: status,
+            isAutoExempt: courseType.includes('免听') || status.includes('免听'),
+            note,
+          });
+        }
+      } else {
+        // Online public-elective style rows only contain "1-16周": keep them as
+        // unslotted courses instead of treating the row as a parse failure.
+        const dedupKey = `${name}|${courseCode}|${timeLocationRaw}`;
+        if (!seenUnslotted.has(dedupKey)) {
+          seenUnslotted.add(dedupKey);
+          unslottedCourses.push({
+            name,
+            courseCode,
+            classCode,
+            teacher,
+            credits,
+            hours,
+            courseType,
+            status,
+            timeLocation: timeLocationRaw,
+          });
+        }
+      }
+    }
+
+    courses.sort((a, b) => {
+      if (a.dayOfWeek !== b.dayOfWeek) return a.dayOfWeek - b.dayOfWeek;
+      if (a.startPeriod !== b.startPeriod) return a.startPeriod - b.startPeriod;
+      return a.name.localeCompare(b.name, 'zh-CN');
+    });
+
+    return { courses, unslottedCourses };
+  }
+
+  function readKingoInputValue(doc, ids) {
+    if (!doc) return '';
+    for (const id of ids) {
+      try {
+        const el =
+          doc.getElementById(id) ||
+          doc.querySelector(`input[name="${id}"]`) ||
+          doc.querySelector(`input#${id}`);
+        if (!el) continue;
+        const val =
+          typeof el.value === 'string' && el.value
+            ? el.value
+            : el.getAttribute && el.getAttribute('value');
+        if (val != null && String(val).trim()) return String(val).trim();
+      } catch (_) {}
+    }
+    return '';
+  }
+
+  function parseSemesterFromSelect(sel) {
+    if (!sel || !sel.options || !sel.options.length) return { xn: '', xq: '' };
+    let opt = null;
+    try {
+      const idx = typeof sel.selectedIndex === 'number' && sel.selectedIndex >= 0
+        ? sel.selectedIndex
+        : 0;
+      opt = sel.options[idx] || sel.options[0];
+    } catch (_) {
+      opt = sel.options[0];
+    }
+    if (!opt) return { xn: '', xq: '' };
+    const text = String(opt.textContent || opt.text || '').trim();
+    const val = String(opt.value || '').trim();
+
+    const textMatch = text.match(/(\d{4})\s*[-–—~至]\s*(\d{4})\s*学年\s*第?\s*([一二12])\s*学期/);
+    if (textMatch) {
+      return {
+        xn: textMatch[1],
+        xq: /[一1]/.test(textMatch[3]) ? '0' : '1',
+      };
+    }
+    const valMatch = val.match(/^(\d{4})(?:[-–—]?\d{4})?[-–—]?([01])$/);
+    if (valMatch) {
+      return { xn: valMatch[1], xq: valMatch[2] };
+    }
+    return { xn: '', xq: '' };
+  }
+
+  /**
+   * Normalize a school term label to canonical "2026-2027学年第一学期".
+   * The portal sometimes carries full-width spaces or "学年 第 一 学期".
+   */
+  function normalizeSemesterName(raw) {
+    const text = String(raw || '').replace(/[（(]/g, '').replace(/[）)]/g, '').trim();
+    if (!text) return '';
+    const compact = text.replace(/\s+/g, '');
+    const m = compact.match(/(\d{4})\s*[-–—~～至]\s*(\d{4})\s*学年\s*第?\s*([一二12])\s*学期/);
+    if (m) {
+      const term = /[一1]/.test(m[3]) ? '第一学期' : '第二学期';
+      return `${m[1]}-${m[2]}学年${term}`;
+    }
+    return text;
+  }
+
+  function buildSemesterName(xn, xq) {
+    const year = parseInt(String(xn || '').trim(), 10);
+    if (isNaN(year) || year < 2000 || year > 2100) return '';
+    const q = String(xq == null ? '' : xq).trim();
+    let term = '';
+    if (q === '0' || q === '一' || q.includes('第一')) term = '第一学期';
+    else if (q === '1' || q === '二' || q.includes('第二')) term = '第二学期';
+    if (!term) return '';
+    return `${year}-${year + 1}学年${term}`;
+  }
+
+  function semesterNameFromDoc(doc) {
+    if (!doc) return '';
+    try {
+      const yearterm = doc.getElementById && doc.getElementById('yearterm');
+      const ytText = yearterm && String(yearterm.textContent || yearterm.innerText || '').trim();
+      if (ytText) {
+        const norm = normalizeSemesterName(ytText);
+        if (/\d{4}-\d{4}学年第[一二]学期/.test(norm)) return norm;
+      }
+    } catch (_) {}
+    try {
+      const sel = doc.querySelector && doc.querySelector('select[name*="xnxq"], select#xnxq, select#sel_xnxq, select');
+      if (sel && sel.options && sel.options.length) {
+        const idx = typeof sel.selectedIndex === 'number' && sel.selectedIndex >= 0 ? sel.selectedIndex : 0;
+        const opt = sel.options[idx] || sel.options[0];
+        const txt = opt && String(opt.textContent || opt.text || '').trim();
+        const norm = normalizeSemesterName(txt);
+        if (/\d{4}-\d{4}学年第[一二]学期/.test(norm)) return norm;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  function extractKingoListRequestParams(frame1Doc, reportDoc, fallbackSemesterName) {
+    let xh = '';
+    let xn = '';
+    let xq = '';
+    let semesterName = '';
+    let xn1 = '';
+    let xqLabel = '';
+
+    for (const doc of [frame1Doc, reportDoc]) {
+      if (!doc) continue;
+      if (!xh) xh = readKingoInputValue(doc, ['xh']);
+      if (!xn) xn = readKingoInputValue(doc, ['xn']);
+      if (!xn1) xn1 = readKingoInputValue(doc, ['xn1']);
+      if (xq === '') xq = readKingoInputValue(doc, ['xq_m', 'xq']);
+      if (!xqLabel) xqLabel = readKingoInputValue(doc, ['_xq']);
+      if (!semesterName) {
+        try {
+          const sel = doc.querySelector('select[name*="xnxq"], select#xnxq, select#sel_xnxq, select');
+          if (sel) {
+            const parsed = parseSemesterFromSelect(sel);
+            if (!xn && parsed.xn) xn = parsed.xn;
+            if (xq === '' && parsed.xq) xq = parsed.xq;
+            const opt = sel.options && sel.options[sel.selectedIndex >= 0 ? sel.selectedIndex : 0];
+            const txt = opt && String(opt.textContent || opt.text || '').trim();
+            const norm = normalizeSemesterName(txt);
+            if (/\d{4}-\d{4}学年第[一二]学期/.test(norm)) semesterName = norm;
+          }
+        } catch (_) {}
+      }
+      if (!semesterName) {
+        const fromDoc = semesterNameFromDoc(doc);
+        if (fromDoc) semesterName = fromDoc;
+      }
+    }
+
+    if (xq === '' && xqLabel) {
+      if (/第一|一/.test(xqLabel)) xq = '0';
+      else if (/第二|二/.test(xqLabel)) xq = '1';
+    }
+    if (!semesterName && xn && xq !== '') {
+      semesterName = buildSemesterName(xn, xq);
+    }
+    if (!semesterName && xn && xn1 && xqLabel) {
+      const norm = normalizeSemesterName(`${xn}-${xn1}学年${xqLabel}`);
+      if (/\d{4}-\d{4}学年第[一二]学期/.test(norm)) semesterName = norm;
+    }
+    if (!semesterName && fallbackSemesterName) {
+      semesterName = normalizeSemesterName(fallbackSemesterName);
+    }
+
+    if (!xh || !xn || xq === '') return null;
+    const raw = `xn=${xn}&xq=${xq}&xh=${xh}`;
+    let b64 = '';
+    try {
+      b64 = typeof btoa === 'function' ? btoa(raw) : '';
+    } catch (_) {
+      b64 = '';
+    }
+    if (!b64) return null;
+    return { xh, xn, xq, b64, semesterName };
+  }
+
+  /*
+   * 同步元数据：学期 / 当前周 / 总周数 / 第1周周一 / 当前校区作息表。
+   * 学期和教学周以教务页面实际读到的值为准；页面没渲染出来时才使用 config 兜底。
+   * 总周数只接受 1..25 的合理值（教务旧页面偶发 30 周选项并不属于正式校历）。
+   */
+  function resolveSyncMetadata(params, calendar, config) {
+    const cf = (config && config.semesterFallback) || {};
+    const fromParams = params && params.semesterName ? normalizeSemesterName(params.semesterName) : '';
+    const fromCal = calendar && calendar.semesterName ? normalizeSemesterName(calendar.semesterName) : '';
+    let semesterName = '';
+    if (/\d{4}-\d{4}学年第[一二]学期/.test(fromParams)) semesterName = fromParams;
+    else if (/\d{4}-\d{4}学年第[一二]学期/.test(fromCal)) semesterName = fromCal;
+    else if (params && params.xn && params.xq !== '') semesterName = buildSemesterName(params.xn, params.xq);
+    if (!semesterName) semesterName = normalizeSemesterName(cf.name || '') || null;
+
+    let totalWeeks = 0;
+    const calWeeks = parseInt(calendar && calendar.totalWeeks, 10);
+    if (!isNaN(calWeeks) && calWeeks >= 1 && calWeeks <= 25) totalWeeks = calWeeks;
+    if (!totalWeeks) {
+      const fallbackWeeks = parseInt(cf.totalWeeks, 10);
+      totalWeeks = !isNaN(fallbackWeeks) && fallbackWeeks >= 1 && fallbackWeeks <= 30 ? fallbackWeeks : 20;
+    }
+
+    const rawWeek = parseInt(calendar && calendar.currentWeek, 10);
+    const currentWeek = !isNaN(rawWeek) && rawWeek >= 1 && rawWeek <= totalWeeks ? rawWeek : null;
+
+    let startMonday = (calendar && calendar.startMonday) || cf.startMonday || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(startMonday))) startMonday = '';
+    if (!startMonday && calendar && calendar.mondayMonthDay && currentWeek) {
+      const computed = computeSemesterStartMonday(currentWeek, calendar.mondayMonthDay);
+      if (computed) startMonday = computed;
+    }
+
+    let bellSchedule = [];
+    const rawBell = config && Array.isArray(config.bellSchedule) ? config.bellSchedule : [];
+    bellSchedule = rawBell
+      .map((b) => {
+        if (!b) return null;
+        const period = parseInt(b.period, 10);
+        if (isNaN(period)) return null;
+        return {
+          period,
+          label: String(b.label || `第${period}节`),
+          section: String(b.section || ''),
+          start: String(b.start || ''),
+          end: String(b.end || ''),
+        };
+      })
+      .filter(Boolean);
+
+    return {
+      semesterName: semesterName || null,
+      semesterStartMonday: startMonday || null,
+      totalWeeks,
+      currentWeek,
+      bellSchedule,
+    };
+  }
+
+  function getWebVpnPrefix(win) {
+    try {
+      const pathname = String((win && win.location && win.location.pathname) || '');
+      const m = pathname.match(/^(\/https\/[^/]+)\//);
+      if (m) return m[1];
+    } catch (_) {}
+    return '';
+  }
+
+  function startKingoListFetch(params, fetchWin, stateWin) {
+    const host = stateWin || window;
+    const state = {
+      key: `${params.xn}|${params.xq}|${params.xh}`,
+      status: 'loading',
+      startedAt: Date.now(),
+      html: '',
+      error: '',
+    };
+    host.__GDBTU_KB_LIST_FETCH__ = state;
+
+    (async () => {
+      try {
+        const prefix = getWebVpnPrefix(fetchWin) || getWebVpnPrefix(window);
+        const url =
+          `${prefix}/wsxk/xkjg.ckdgxsxdkchj_data10319.jsp?params=` +
+          encodeURIComponent(params.b64);
+        const doFetch =
+          fetchWin && typeof fetchWin.fetch === 'function'
+            ? fetchWin.fetch.bind(fetchWin)
+            : window.fetch.bind(window);
+        let timer = null;
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        if (controller) timer = setTimeout(() => { try { controller.abort(); } catch (_) {} }, 15000);
+        let resp;
+        try {
+          resp = await doFetch(url, {
+            method: 'GET',
+            credentials: 'include',
+            cache: 'no-store',
+            headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
+            signal: controller ? controller.signal : undefined,
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const clone = typeof resp.clone === 'function' ? resp.clone() : null;
+        const buf = await resp.arrayBuffer();
+        let html = '';
+        try {
+          html = new TextDecoder('gbk').decode(buf);
+        } catch (_) {
+          try {
+            html = new TextDecoder('gb18030').decode(buf);
+          } catch (__) {
+            if (clone) {
+              try { html = await clone.text(); } catch (___) {}
+            }
+            if (!html && typeof TextDecoder !== 'undefined') {
+              html = new TextDecoder('utf-8').decode(buf);
+            }
+          }
+        }
+        state.html = html || '';
+        state.status = 'done';
+      } catch (e) {
+        state.error = String((e && e.message) || e || 'fetch failed');
+        state.status = 'error';
+      }
+    })();
+
+    return state;
+  }
+
+  function finishTimetableResult(courses, unslottedCourses, semesterName, syncMode, urls, metadata) {
+    const meta = metadata || {};
+    const finalSemesterName = meta.semesterName || semesterName || null;
+    const mergedMeta = Object.assign({}, meta, { semesterName: finalSemesterName });
+    if (syncMode === 'all') {
+      saveAllTimetable(Object.assign({ courses, unslottedCourses }, mergedMeta));
+      return Object.assign(
+        { stage: 'EXAM_NAVIGATE', url: getExamUrl(urls) },
+        mergedMeta
+      );
+    }
+    return Object.assign(
+      {
+        stage: 'DONE',
+        courses,
+        unslottedCourses,
+      },
+      mergedMeta
+    );
+  }
+
+  /**
+   * Reuse the logged-in WebView session to fetch the list-view timetable
+   * endpoint directly (same-origin fetch -> GBK decode -> parse).
+   * Returns null if the page has not exposed 学号/学年/学期 yet.
+   */
+  function probeKingoListImport(opts) {
+    const {
+      frame1Doc,
+      reportDoc,
+      fetchWin,
+      semesterName,
+      syncMode,
+      urls,
+      calendar,
+      config,
+    } = opts;
+    const params = extractKingoListRequestParams(frame1Doc, reportDoc, semesterName);
+    if (!params) return null;
+    const metadata = resolveSyncMetadata(
+      params,
+      calendar || (typeof window !== 'undefined' ? window.__GDBTU_CALENDAR__ : null),
+      config
+    );
+
+    const stateWin = window;
+    const key = `${params.xn}|${params.xq}|${params.xh}`;
+    let state = stateWin.__GDBTU_KB_LIST_FETCH__;
+    if (!state || state.key !== key) {
+      state = startKingoListFetch(params, fetchWin || window, stateWin);
+    }
+
+    if (state.status === 'loading') {
+      return { pending: true };
+    }
+    if (state.status === 'done') {
+      const parsed = parseKingoListHtml(state.html);
+      if (parsed.courses.length > 0 || parsed.unslottedCourses.length > 0) {
+        return {
+          result: finishTimetableResult(
+            parsed.courses,
+            parsed.unslottedCourses,
+            metadata.semesterName || semesterName || params.semesterName || null,
+            syncMode,
+            urls,
+            metadata
+          ),
+        };
+      }
+      if (/统一身份认证|caslogin|用户登录|请登录|login/i.test(state.html || '')) {
+        return { expired: true };
+      }
+      return { failed: '列表接口未返回课程表格' };
+    }
+    return { failed: state.error || '列表接口请求失败' };
+  }
+
+  /**
    * Compute Semester Week 1 Monday (YYYY-MM-DD) from current teaching week `currentWeek`
    * and current week's Monday `MM-DD` label (e.g., "11-30") using closest year to `referenceDate`.
    */
@@ -330,48 +911,137 @@
     return `${yyyy}-${mm}-${dd}`;
   }
 
+  function collectAccessibleDocuments(rootDoc, maxDepth = 3) {
+    const docs = [];
+    const seen = new Set();
+    function visit(d, depth) {
+      if (!d || depth > maxDepth || seen.has(d)) return;
+      seen.add(d);
+      docs.push(d);
+      let frames = [];
+      try {
+        frames = Array.from(d.querySelectorAll('iframe, frame'));
+      } catch (_) {}
+      for (const f of frames) {
+        try {
+          if (f && f.contentDocument) visit(f.contentDocument, depth + 1);
+        } catch (_) {}
+      }
+    }
+    visit(rootDoc, 0);
+    return docs;
+  }
+
   /**
-   * Extract calendar metadata (currentWeek, totalWeeks, startMonday, semesterName)
-   * from PC portal homepage (`homes.action` -> `#frmDesk`).
+   * Extract calendar metadata from the PC portal:
+   *   - currentWeek / totalWeeks / mondayMonthDay from #jxz (current teaching week select)
+   *   - semesterName from #yearterm / semester select / page text
+   * Scans same-origin frames (#frmDesk -> homepage.jsp) as well as top document.
    */
   function extractCalendarFromHomesDocument(doc, referenceDate) {
+    if (!doc) return null;
     try {
-      const docsToSearch = [doc];
-      const frmDesk = doc.getElementById('frmDesk');
-      if (frmDesk && frmDesk.contentDocument) {
-        docsToSearch.push(frmDesk.contentDocument);
-      }
+      const result = {
+        currentWeek: null,
+        totalWeeks: null,
+        startMonday: null,
+        semesterName: null,
+        mondayMonthDay: null,
+      };
 
+      const docsToSearch = collectAccessibleDocuments(doc, 3);
       for (const d of docsToSearch) {
-        const sel = d.getElementById('jxz');
-        if (!sel) continue;
+        if (!d) continue;
 
-        const currentWeek = parseInt(sel.value, 10);
-        const options = Array.from(sel.querySelectorAll('option'));
-        const maxOpt = options.reduce((acc, o) => {
-          const v = parseInt(o.value, 10);
-          return !isNaN(v) && v > acc ? v : acc;
-        }, 20);
+        if (!result.semesterName) {
+          const fromDoc = semesterNameFromDoc(d);
+          if (fromDoc) result.semesterName = fromDoc;
+        }
 
-        const bodyText = d.body ? d.body.textContent || '' : '';
-        // Look for "一 11-30" or "一\n11-30"
-        const monMatch = bodyText.match(/一\s*(\d{1,2}-\d{1,2})/);
-        const startMonday = monMatch
-          ? computeSemesterStartMonday(currentWeek, monMatch[1], referenceDate)
-          : null;
+        let sel = null;
+        try {
+          sel = d.getElementById ? d.getElementById('jxz') : null;
+        } catch (_) {}
+        if (!sel) {
+          try {
+            sel = d.querySelector ? d.querySelector('select#jxz, select[name="jxz"]') : null;
+          } catch (_) {}
+        }
 
-        const semMatch = bodyText.match(/(\d{4}-\d{4}学年第[一二]学期)/);
-        return {
-          currentWeek: isNaN(currentWeek) ? null : currentWeek,
-          totalWeeks: maxOpt || 20,
-          startMonday,
-          semesterName: semMatch ? semMatch[1] : null,
-        };
+        if (sel) {
+          if (result.currentWeek == null) {
+            let weekVal = parseInt(sel.value, 10);
+            if (isNaN(weekVal) && sel.selectedIndex >= 0 && sel.options && sel.options[sel.selectedIndex]) {
+              const m = String(sel.options[sel.selectedIndex].textContent || '').match(/(\d{1,2})/);
+              if (m) weekVal = parseInt(m[1], 10);
+            }
+            if (!isNaN(weekVal) && weekVal >= 1 && weekVal <= 30) result.currentWeek = weekVal;
+          }
+          if (result.totalWeeks == null) {
+            let options = [];
+            try {
+              options = sel.options ? Array.from(sel.options) : Array.from(sel.querySelectorAll('option'));
+            } catch (_) {}
+            let maxVal = 0;
+            for (const o of options) {
+              const v = parseInt(o && o.value, 10);
+              if (!isNaN(v) && v > maxVal) maxVal = v;
+            }
+            // 只接受合理学期周数；旧页面偶发的 30 周选项不作为正式周数。
+            if (maxVal >= 1 && maxVal <= 25) result.totalWeeks = maxVal;
+          }
+        }
+
+        const bodyText = d.body ? String(d.body.textContent || '') : '';
+        if (!result.semesterName && bodyText) {
+          const semMatch = bodyText.match(/(\d{4}\s*[-–—~～至]\s*\d{4}\s*学年\s*第?\s*[一二12]\s*学期)/);
+          if (semMatch) {
+            const norm = normalizeSemesterName(semMatch[1]);
+            if (/\d{4}-\d{4}学年第[一二]学期/.test(norm)) result.semesterName = norm;
+          }
+        }
+
+        if (!result.mondayMonthDay && bodyText) {
+          const monMatch = bodyText.match(/一\s*(\d{1,2})\s*[-月]\s*(\d{1,2})/);
+          if (monMatch) {
+            const mm = parseInt(monMatch[1], 10);
+            const dd = parseInt(monMatch[2], 10);
+            if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+              result.mondayMonthDay = `${mm}-${dd}`;
+            }
+          }
+        }
       }
+
+      if (result.currentWeek != null && result.mondayMonthDay) {
+        result.startMonday = computeSemesterStartMonday(
+          result.currentWeek,
+          result.mondayMonthDay,
+          referenceDate
+        );
+      }
+
+      const foundAny =
+        result.currentWeek != null ||
+        result.totalWeeks != null ||
+        !!result.startMonday ||
+        !!result.semesterName ||
+        !!result.mondayMonthDay;
+      return foundAny ? result : null;
     } catch (_) {
       // Cross-origin or iframe still loading
     }
     return null;
+  }
+
+  function mergeCalendarMetadata(prev, next) {
+    const out = Object.assign({}, prev || {});
+    if (next) {
+      for (const key of ['currentWeek', 'totalWeeks', 'startMonday', 'semesterName', 'mondayMonthDay']) {
+        if (next[key] != null && next[key] !== '' && !out[key]) out[key] = next[key];
+      }
+    }
+    return out;
   }
 
   /**
@@ -390,22 +1060,25 @@
 
       const frame1 = deskDoc.getElementById('frame_1');
       const frame1Doc = frame1 && frame1.contentDocument;
-      if (!frame1Doc) return { semesterName: null, reportDoc: null, frame1Doc: null };
+      const frame1Win = frame1 && frame1.contentWindow;
+      if (!frame1Doc) return { semesterName: null, reportDoc: null, frame1Doc: null, frame1Win: null };
 
-      let semesterName = null;
-      const semSel = frame1Doc.querySelector(
-        'select[name*="xnxq"], select#sel_xnxq, select'
-      );
-      if (semSel && semSel.selectedOptions && semSel.selectedOptions[0]) {
-        const txt = semSel.selectedOptions[0].textContent.trim();
-        if (txt.includes('学年')) semesterName = txt;
+      let semesterName = semesterNameFromDoc(frame1Doc) || null;
+      if (!semesterName) {
+        const semSel = frame1Doc.querySelector(
+          'select[name*="xnxq"], select#sel_xnxq, select'
+        );
+        if (semSel && semSel.selectedOptions && semSel.selectedOptions[0]) {
+          const norm = normalizeSemesterName(semSel.selectedOptions[0].textContent.trim());
+          if (norm.includes('学年')) semesterName = norm;
+        }
       }
 
       const frmReport = frame1Doc.getElementById('frmReport');
       const reportDoc = frmReport && frmReport.contentDocument;
-      return { semesterName, reportDoc, frame1Doc };
+      return { semesterName, reportDoc, frame1Doc, frame1Win };
     } catch (_) {
-      return { semesterName: null, reportDoc: null, frame1Doc: null };
+      return { semesterName: null, reportDoc: null, frame1Doc: null, frame1Win: null };
     }
   }
 
@@ -459,7 +1132,9 @@
     if (!res || !saved) return res;
     res.courses = saved.courses || [];
     res.unslottedCourses = saved.unslottedCourses || [];
-    if (!res.semesterName && saved.semesterName) res.semesterName = saved.semesterName;
+    for (const key of ['semesterName', 'semesterStartMonday', 'totalWeeks', 'currentWeek', 'bellSchedule']) {
+      if (res[key] == null && saved[key] != null) res[key] = saved[key];
+    }
     return res;
   }
 
@@ -1164,11 +1839,12 @@
     const elapsedMs = () => Date.now() - rootWin.__GDBTU_EXAM_FLOW_START__;
 
     if (rootWin.__GDBTU_EXAM_RESULT__) {
-      const res = Object.assign({}, rootWin.__GDBTU_EXAM_RESULT__);
+      let res = Object.assign({}, rootWin.__GDBTU_EXAM_RESULT__);
       if (rootWin.__GDBTU_ALL_TIMETABLE__) {
-        res.courses = rootWin.__GDBTU_ALL_TIMETABLE__.courses;
-        res.unslottedCourses = rootWin.__GDBTU_ALL_TIMETABLE__.unslottedCourses;
-        res.semesterName = rootWin.__GDBTU_ALL_TIMETABLE__.semesterName;
+        res = attachSavedCourses(res, rootWin.__GDBTU_ALL_TIMETABLE__);
+        if (!res.semesterName && rootWin.__GDBTU_ALL_TIMETABLE__.semesterName) {
+          res.semesterName = rootWin.__GDBTU_ALL_TIMETABLE__.semesterName;
+        }
       }
       return res;
     }
@@ -1370,68 +2046,98 @@
       }
 
       if (syncMode === 'all' && window.__GDBTU_ALL_TIMETABLE__) {
-        saveAllTimetable(window.__GDBTU_ALL_TIMETABLE__);
+        const t = window.__GDBTU_ALL_TIMETABLE__;
+        saveAllTimetable(t);
         return {
           stage: 'EXAM_NAVIGATE',
           url: getExamUrl(urls),
-          semesterName: window.__GDBTU_ALL_TIMETABLE__.semesterName || null,
+          semesterName: t.semesterName || null,
+          semesterStartMonday: t.semesterStartMonday || null,
+          totalWeeks: t.totalWeeks,
+          currentWeek: t.currentWeek,
+          bellSchedule: t.bellSchedule,
         };
+      }
+
+      // 每次探针都顺手读一次学期/教学周（页面可能分帧延后渲染）。
+      const portalSemesterName = semesterNameFromDoc(document);
+      const calNow = extractCalendarFromHomesDocument(document);
+      if (calNow || portalSemesterName) {
+        const merged = mergeCalendarMetadata(window.__GDBTU_CALENDAR__, calNow);
+        if (portalSemesterName && !merged.semesterName) merged.semesterName = portalSemesterName;
+        window.__GDBTU_CALENDAR__ = merged;
       }
 
       // Check if report is ALREADY loaded inside #frmDesk -> #frame_1 -> #frmReport
       const nested = findNestedReportDocument(document);
+      const nestedSemesterName =
+        normalizeSemesterName(
+          nested.semesterName ||
+          (window.__GDBTU_CALENDAR__ && window.__GDBTU_CALENDAR__.semesterName) ||
+          portalSemesterName ||
+          ''
+        ) || null;
+
+      // Preferred path: reuse the logged-in frame session to fetch the Kingo
+      // list-view endpoint directly (same-origin fetch -> GBK -> list parser).
+      if (nested.frame1Doc) {
+        const listProbe = probeKingoListImport({
+          frame1Doc: nested.frame1Doc,
+          reportDoc: nested.reportDoc,
+          fetchWin: nested.frame1Win,
+          semesterName: nestedSemesterName,
+          syncMode,
+          urls,
+          calendar: window.__GDBTU_CALENDAR__,
+          config,
+        });
+        if (listProbe) {
+          if (listProbe.result) return listProbe.result;
+          if (listProbe.expired) return { stage: 'LOGIN_REQUIRED', href };
+          if (listProbe.pending) return { stage: 'WAITING_REPORT', href };
+        }
+      }
+
+      // 兜底：列表接口不可用时，解析已经渲染出来的个人课表二维表格。
       if (nested.reportDoc && nested.reportDoc.querySelectorAll('table').length >= 2) {
         const parsed = parseKingoReportDocument(nested.reportDoc);
         if (parsed.courses.length > 0 || parsed.unslottedCourses.length > 0) {
-          const semName =
-            nested.semesterName ||
-            (window.__GDBTU_CALENDAR__ && window.__GDBTU_CALENDAR__.semesterName) ||
-            null;
-          if (syncMode === 'all') {
-            saveAllTimetable({
-              semesterName: semName,
-              courses: parsed.courses,
-              unslottedCourses: parsed.unslottedCourses,
-            });
-            return {
-              stage: 'EXAM_NAVIGATE',
-              url: getExamUrl(urls),
-              semesterName: semName,
-            };
-          }
-          return {
-            stage: 'DONE',
-            semesterName: semName,
-            courses: parsed.courses,
-            unslottedCourses: parsed.unslottedCourses,
-          };
+          const fallbackMeta = resolveSyncMetadata(
+            { semesterName: nestedSemesterName },
+            window.__GDBTU_CALENDAR__,
+            config
+          );
+          return finishTimetableResult(
+            parsed.courses,
+            parsed.unslottedCourses,
+            fallbackMeta.semesterName || nestedSemesterName || null,
+            syncMode,
+            urls,
+            fallbackMeta
+          );
         }
       }
 
       // If we haven't clicked S203 yet, first capture calendar from homepage.jsp
       if (!window.__GDBTU_CLICKED_S203__) {
         window.__GDBTU_HOME_TICKS__ = (window.__GDBTU_HOME_TICKS__ || 0) + 1;
-        const calendar = extractCalendarFromHomesDocument(document);
-        if (calendar && calendar.startMonday) {
-          window.__GDBTU_CALENDAR__ = calendar;
+        const rawCal = window.__GDBTU_CALENDAR__ || null;
+        const hasCalendar = !!(rawCal && (
+          rawCal.startMonday || rawCal.currentWeek != null || rawCal.semesterName || rawCal.totalWeeks != null
+        ));
+        if (hasCalendar || window.__GDBTU_HOME_TICKS__ >= 4) {
           const clicked = clickTeachingArrangementMenu(document);
           if (clicked) {
             window.__GDBTU_CLICKED_S203__ = true;
           }
-          // Return empty url so Flutter stores calendar without doing a top-level redirect!
-          return {
-            stage: 'CALENDAR_READY_NAVIGATE',
-            calendar,
-            url: '',
-          };
-        }
-
-        // Wait up to 4 ticks for homepage.jsp calendar; then click S203 anyway
-        if (window.__GDBTU_HOME_TICKS__ >= 4) {
-          if (clickTeachingArrangementMenu(document)) {
-            window.__GDBTU_CLICKED_S203__ = true;
-            return { stage: 'WAITING_REPORT', href };
+          if (hasCalendar && clicked) {
+            return {
+              stage: 'CALENDAR_READY_NAVIGATE',
+              calendar: resolveSyncMetadata(null, rawCal, config),
+              url: '',
+            };
           }
+          if (clicked) return { stage: 'WAITING_REPORT', href };
         }
         return {
           stage: 'WAITING_HOMEPAGE',
@@ -1460,33 +2166,50 @@
 
     // 4. Direct timetable page (`xkjg.wdkb.jsp`) fallback if user navigated there manually
     if (href.includes(urls.pcTimetableMarker || 'xkjg.wdkb.jsp')) {
-      let semesterName = null;
-      const semSel =
-        document.querySelector('select[name*="xnxq"], select#sel_xnxq, select');
-      if (semSel && semSel.selectedOptions && semSel.selectedOptions[0]) {
-        const txt = semSel.selectedOptions[0].textContent.trim();
-        if (txt.includes('学年')) semesterName = txt;
+      let semesterName = semesterNameFromDoc(document) || null;
+      if (!semesterName) {
+        const semSel =
+          document.querySelector('select[name*="xnxq"], select#sel_xnxq, select');
+        if (semSel && semSel.selectedOptions && semSel.selectedOptions[0]) {
+          const norm = normalizeSemesterName(semSel.selectedOptions[0].textContent.trim());
+          if (norm.includes('学年')) semesterName = norm;
+        }
       }
 
       const frmReport = document.getElementById('frmReport');
-      if (frmReport && frmReport.contentDocument) {
-        const reportDoc = frmReport.contentDocument;
-        const parsed = parseKingoReportDocument(reportDoc);
+      const directReportDoc = frmReport && frmReport.contentDocument;
+      const listProbe = probeKingoListImport({
+        frame1Doc: document,
+        reportDoc: directReportDoc,
+        fetchWin: window,
+        semesterName,
+        syncMode,
+        urls,
+        calendar: window.__GDBTU_CALENDAR__,
+        config,
+      });
+      if (listProbe) {
+        if (listProbe.result) return listProbe.result;
+        if (listProbe.expired) return { stage: 'LOGIN_REQUIRED', href };
+        if (listProbe.pending) return { stage: 'WAITING_REPORT', href };
+      }
+      // 兜底：列表接口失败时解析页面内已加载的二维课表。
+      if (directReportDoc) {
+        const parsed = parseKingoReportDocument(directReportDoc);
         if (parsed.courses.length > 0 || parsed.unslottedCourses.length > 0) {
-          if (syncMode === 'all') {
-            saveAllTimetable({
-              semesterName,
-              courses: parsed.courses,
-              unslottedCourses: parsed.unslottedCourses,
-            });
-            return { stage: 'EXAM_NAVIGATE', url: getExamUrl(urls), semesterName };
-          }
-          return {
-            stage: 'DONE',
-            semesterName,
-            courses: parsed.courses,
-            unslottedCourses: parsed.unslottedCourses,
-          };
+          const fallbackMeta = resolveSyncMetadata(
+            { semesterName },
+            window.__GDBTU_CALENDAR__,
+            config
+          );
+          return finishTimetableResult(
+            parsed.courses,
+            parsed.unslottedCourses,
+            fallbackMeta.semesterName || semesterName || null,
+            syncMode,
+            urls,
+            fallbackMeta
+          );
         }
       }
       return { stage: 'WAITING_REPORT', href };
@@ -1496,12 +2219,15 @@
     if (href.includes('wsxk.xskcb10319.jsp')) {
       const parsed = parseKingoReportDocument(document);
       if (parsed.courses.length > 0 || parsed.unslottedCourses.length > 0) {
-        return {
-          stage: 'DONE',
-          semesterName: null,
-          courses: parsed.courses,
-          unslottedCourses: parsed.unslottedCourses,
-        };
+        const fallbackMeta = resolveSyncMetadata(null, window.__GDBTU_CALENDAR__, config);
+        return finishTimetableResult(
+          parsed.courses,
+          parsed.unslottedCourses,
+          fallbackMeta.semesterName || null,
+          syncMode,
+          getExamUrl(urls),
+          fallbackMeta
+        );
       }
       return { stage: 'WAITING_REPORT', href };
     }
@@ -1510,10 +2236,16 @@
   }
 
   const api = {
-    version: '2026.12.20.15',
+    version: '2026.12.20.20',
     expandWeeks,
     parseCourseBlockHtml,
     parseKingoReportDocument,
+    parseKingoListHtml,
+    parseKingoListTimeLocationSegment,
+    extractKingoListRequestParams,
+    normalizeSemesterName,
+    buildSemesterName,
+    resolveSyncMetadata,
     parseExamTime,
     parseExamLocation,
     parseKingoExamDocument,

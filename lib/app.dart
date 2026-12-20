@@ -71,6 +71,26 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
+  /// 从教务考试/课程地点中的“大旺校区 / 星湖校区”识别所在校区，
+  /// 从而自动套用对应校区的官方作息时间表（同步时读取作息表）。
+  String? _detectCampusFromPayload(SyncPayload payload) {
+    var sawDawang = false;
+    var sawXinghu = false;
+    void scan(String loc) {
+      if (loc.contains('大旺校区')) sawDawang = true;
+      if (loc.contains('星湖校区')) sawXinghu = true;
+    }
+    for (final e in payload.exams) {
+      scan(e.location);
+    }
+    for (final c in payload.courses) {
+      scan(c.location);
+    }
+    if (sawDawang && !sawXinghu) return AppRemoteConfig.campusDawang;
+    if (sawXinghu && !sawDawang) return AppRemoteConfig.campusXinghu;
+    return null;
+  }
+
   Future<SmartMergeResult> applySyncPayload(SyncPayload payload) async {
     final mergeResult = MergeService.smartMerge(
       existing: _data.courses,
@@ -87,11 +107,13 @@ class AppController extends ChangeNotifier {
     }
 
     final nextExams = _mergeSyncedExams(payload, mergeResult.mergedCourses);
+    final autoCampusId = _detectCampusFromPayload(payload);
     _data = _data.copyWith(
       semesterName: payload.semesterName ?? _data.semesterName,
       semesterStartMonday:
           payload.semesterStartMonday ?? _data.semesterStartMonday,
-      totalWeeks: kSemesterTotalWeeks,
+      totalWeeks: payload.totalWeeks ?? _data.totalWeeks,
+      campusId: autoCampusId ?? _data.campusId,
       lastSyncedAt: DateTime.now(),
       courses: mergeResult.mergedCourses,
       exams: nextExams,
