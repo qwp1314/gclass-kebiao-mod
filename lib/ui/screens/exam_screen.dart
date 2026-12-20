@@ -330,6 +330,8 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
   Widget _buildHero(BuildContext context, ExamItem exam, DateTime today) {
     final palette = CoursePalette.of(exam.colorIndex);
     final gradient = _heroGradient(palette);
+    final edgeTop = Color.lerp(gradient.first, Colors.black, 0.16)!;
+    final edgeBottom = Color.lerp(gradient.first, Colors.black, 0.26)!;
     final days = exam.daysFrom(today);
     final parts = <String>[
       _dateLabel(exam.date),
@@ -354,6 +356,8 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
           width: 1,
         ),
         boxShadow: [
+          BoxShadow(color: edgeTop, offset: const Offset(0, 1)),
+          BoxShadow(color: edgeBottom, offset: const Offset(0, 2)),
           BoxShadow(
             color: palette.accent.withValues(alpha: 0.28),
             blurRadius: 20,

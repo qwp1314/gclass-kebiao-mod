@@ -431,6 +431,8 @@ class _TodayScreenState extends State<TodayScreen> {
         .withHue((hsl.hue + 14) % 360)
         .withLightness((hsl.lightness * 0.96).clamp(0.42, 0.56))
         .toColor();
+    final edgeTop = Color.lerp(deepStart, Colors.black, 0.16)!;
+    final edgeBottom = Color.lerp(deepStart, Colors.black, 0.26)!;
 
     return TactileTap(
       onTap: () => widget.onCourseTap(c),
@@ -452,6 +454,8 @@ class _TodayScreenState extends State<TodayScreen> {
             width: 1,
           ),
           boxShadow: [
+            BoxShadow(color: edgeTop, offset: const Offset(0, 1)),
+            BoxShadow(color: edgeBottom, offset: const Offset(0, 2)),
             BoxShadow(
               color: palette.accent.withValues(alpha: 0.28),
               blurRadius: 20,

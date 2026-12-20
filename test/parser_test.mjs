@@ -64,6 +64,20 @@ assert.equal(
   '2026-08-31'
 );
 
+// 2b. Exam time is read literally from the exam table text (year/month/day/time)
+{
+  const examTime = parser.parseExamTime('2026-01-09(19周 星期五)08:00-09:40');
+  assert.equal(examTime.date, '2026-01-09');
+  assert.equal(examTime.startTime, '08:00');
+  assert.equal(examTime.endTime, '09:40');
+  const older = parser.parseExamTime('2024-01-09(19周 星期二)08:00-09:40');
+  assert.equal(older.date, '2024-01-09');
+  const cn = parser.parseExamTime('2026年01月13日(20周 星期二)16:30-18:10');
+  assert.equal(cn.date, '2026-01-13');
+  assert.equal(cn.startTime, '16:30');
+  assert.equal(cn.endTime, '18:10');
+}
+
 // 3. Test real GDBTU Kingo Table 1 (with rowspan="2", 4-period dedup, 双周, multi-course cell) + Table 2
 const emptyCell = () => td('<div class="div_nokb" id="k71"></div>');
 

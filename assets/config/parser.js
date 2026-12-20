@@ -1,6 +1,6 @@
 /**
  * GDBTU (广东工商职业技术大学) Kingo PC Timetable Parser & Auto-Sync Helper
- * Version: 2026.12.20.13
+ * Version: 2026.12.20.15
  *
  * Runs locally inside the Flutter InAppWebView. Zero credentials or PII are ever
  * collected or transmitted outside the device.
@@ -469,8 +469,10 @@
 
   /**
    * Parse Kingo exam time text such as:
-   *   "2026-07-07(19周 星期二)08:40-09:40"
-   *   "2026-03-22(3周 星期日)10:00-11:40"
+   *   "2026-09-19(3周 星期六)14:30-16:10"
+   *   "2026-01-09(19周 星期五)08:00-09:40"
+   * 年份、月、日、时间都直接按教务表格「考试时间」里的原文读取；
+   * 不再用学年学期改写年份。
    */
   function parseExamTime(rawTime) {
     const text = String(rawTime || '').replace(/\s+/g, ' ').trim();
@@ -485,28 +487,81 @@
       };
     }
 
-    const full = text.match(
-      /(\d{4})-(\d{1,2})-(\d{1,2})\s*(?:[（(]\s*([^（）()\s]+)?\s*([^（）()]*?)\s*[）)])?\s*(\d{1,2}):(\d{2})\s*[-~～至—]+\s*(\d{1,2}):(\d{2})/
-    );
-    if (full) {
-      return {
-        rawTime: text,
-        date: `${full[1]}-${pad2(full[2])}-${pad2(full[3])}`,
-        weekText: (full[4] || '').trim(),
-        weekdayText: (full[5] || '').trim(),
-        startTime: `${pad2(full[6])}:${full[7]}`,
-        endTime: `${pad2(full[8])}:${full[9]}`,
-      };
+    let year = 0;
+    let month = 0;
+    let day = 0;
+
+    const dated = text.match(/(\d{4})\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?/);
+    if (dated) {
+      year = parseInt(dated[1], 10);
+      month = parseInt(dated[2], 10);
+      day = parseInt(dated[3], 10);
+    } else {
+      // 无年份的月日写法：09-19 / 9-19 / 9月19日（位于单元格开头）
+      const head = text.replace(/^[\s\u3000\[【]+/, '');
+      const monthDay = head.match(/^(\d{1,2})\s*[-/.月]\s*(\d{1,2})\s*日?(?=$|[^\d])/);
+      if (monthDay) {
+        month = parseInt(monthDay[1], 10);
+        day = parseInt(monthDay[2], 10);
+      }
     }
 
-    const dateOnly = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (month < 1 || month > 12 || day < 1 || day > 31) {
+      month = 0;
+      day = 0;
+    }
+
+    let weekText = '';
+    let weekdayText = '';
+    const paren = text.match(/[（(]\s*([^（）()]*?)\s*[）)]/);
+    if (paren) {
+      const parts = paren[1].trim().split(/\s+/).filter(Boolean);
+      if (parts.length > 0) {
+        if (/^(周|星期)/.test(parts[0])) {
+          weekdayText = parts[0];
+          weekText = parts.slice(1).join(' ');
+        } else {
+          weekText = parts[0];
+          weekdayText = parts.slice(1).join(' ');
+        }
+      }
+    }
+
+    let startTime = '';
+    let endTime = '';
+    const range = text.match(
+      /(\d{1,2})[:：](\d{2})\s*[-~～至—–到]+\s*(\d{1,2})[:：](\d{2})/
+    );
+    if (range) {
+      startTime = `${pad2(range[1])}:${range[2]}`;
+      endTime = `${pad2(range[3])}:${range[4]}`;
+    } else {
+      const single = text.match(/(\d{1,2})[:：](\d{2})/);
+      if (single) startTime = `${pad2(single[1])}:${single[2]}`;
+    }
+
+    let date = '';
+    if (month > 0 && day > 0) {
+      let resolvedYear = year;
+      if (!resolvedYear) {
+        // 仅在原文没有年份（如 09-19 / 9月19日）时，按当前日期就近补全。
+        const now = new Date();
+        const curYear = now.getFullYear();
+        const curMonth = now.getMonth() + 1;
+        resolvedYear = month >= 8
+          ? (curMonth >= 8 ? curYear : curYear - 1)
+          : (curMonth >= 8 ? curYear + 1 : curYear);
+      }
+      date = `${resolvedYear}-${pad2(month)}-${pad2(day)}`;
+    }
+
     return {
       rawTime: text,
-      date: dateOnly ? `${dateOnly[1]}-${pad2(dateOnly[2])}-${pad2(dateOnly[3])}` : '',
-      weekText: '',
-      weekdayText: '',
-      startTime: '',
-      endTime: '',
+      date,
+      weekText,
+      weekdayText,
+      startTime,
+      endTime,
     };
   }
 
@@ -1455,7 +1510,7 @@
   }
 
   const api = {
-    version: '2026.12.20.13',
+    version: '2026.12.20.15',
     expandWeeks,
     parseCourseBlockHtml,
     parseKingoReportDocument,
