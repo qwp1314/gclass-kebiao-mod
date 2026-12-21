@@ -1693,6 +1693,7 @@ class _WeekWheelSheetState extends State<_WeekWheelSheet> {
   late final FixedExtentScrollController _controller;
   late int _week;
   bool _confirmPressed = false;
+  bool _confirming = false;
 
   int get _itemCount => widget.totalWeeks * _loopCycles;
 
@@ -1831,10 +1832,24 @@ class _WeekWheelSheetState extends State<_WeekWheelSheet> {
                             behavior: HitTestBehavior.opaque,
                             onTapDown: (_) =>
                                 setState(() => _confirmPressed = true),
-                            onTapUp: (_) {
+                            onTapUp: (_) async {
                               setState(() => _confirmPressed = false);
+                              if (_confirming) return;
+                              _confirming = true;
+                              final navigator = Navigator.of(context);
+                              // 滚轮惯性未停时先吸附到当前周再确认，
+                              // 不以飞行中的中间周直接 pop。
+                              final target = _controller.selectedItem;
+                              if (_controller.position.isScrollingNotifier.value) {
+                                await _controller.animateToItem(
+                                  target,
+                                  duration: const Duration(milliseconds: 180),
+                                  curve: Curves.easeOut,
+                                );
+                              }
+                              if (!mounted) return;
                               RatchetSound.tick();
-                              Navigator.of(context).pop(_week);
+                              navigator.pop(_weekAt(target));
                             },
                             onTapCancel: () =>
                                 setState(() => _confirmPressed = false),
@@ -1901,8 +1916,10 @@ class _WeekWheelSheetState extends State<_WeekWheelSheet> {
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
-                                      Text(
-                                        '第 $wk 周',
+                                      AnimatedDefaultTextStyle(
+                                        duration:
+                                            const Duration(milliseconds: 140),
+                                        curve: Curves.easeOut,
                                         style: TextStyle(
                                           fontSize: isCenter ? 20 : 17,
                                           fontWeight: isCenter
@@ -1912,6 +1929,7 @@ class _WeekWheelSheetState extends State<_WeekWheelSheet> {
                                               ? glassText
                                               : glassSub,
                                         ),
+                                        child: Text('第 $wk 周'),
                                       ),
                                       if (wk == widget.currentWeek) ...[
                                         const SizedBox(width: 8),

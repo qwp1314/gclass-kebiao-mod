@@ -7,14 +7,12 @@ class CourseEditorSheet extends StatefulWidget {
   final CourseItem? existing;
   final int defaultDayOfWeek;
   final int totalWeeks;
-  final bool embedded;
 
   const CourseEditorSheet({
     super.key,
     this.existing,
     this.defaultDayOfWeek = 1,
     this.totalWeeks = 20,
-    this.embedded = false,
   });
 
   @override
@@ -354,16 +352,6 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    if (widget.embedded) {
-      return Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: _fieldWidgets(context, isEdit),
-        ),
-      );
-    }
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + bottomInset),
       child: Form(

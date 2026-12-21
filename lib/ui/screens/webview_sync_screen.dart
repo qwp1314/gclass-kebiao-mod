@@ -490,8 +490,8 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
           String examMsg = '';
           if (prog is Map) {
             examMsg = '${prog['message'] ?? ''}';
-            final sem = prog['semesterName'];
-            if (sem is String && sem.isNotEmpty) _detectedSemesterName = sem;
+            // 注意：不要把考试抓取进度里的学期名写进 _detectedSemesterName，
+            // 抓取会遍历所有学期，最后停在最旧学期，失败时会污染课表学期名。
           }
           setState(() {
             _hideWebViewWithMetaBalls = true;
@@ -521,8 +521,7 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
             tableCount = 0;
           }
           final rawStageExams = state['exams'] as List<dynamic>?;
-          final examsParsed = state['examsFound'] == true ||
-              stage == 'EXAM_DONE' ||
+          final examsParsed = stage == 'EXAM_DONE' ||
               (rawStageExams != null && rawStageExams.isNotEmpty);
           if (tableCount < 2 && _doneGuardTicks < 3 && !examsParsed) {
             _doneGuardTicks++;
@@ -551,11 +550,39 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
               .map(ExamItem.fromParserJson)
               .where((e) => e.subject.isNotEmpty && e.dateOnly != null)
               .toList();
-          final examsFound = stage == 'EXAM_DONE' ||
-              state['examsFound'] == true ||
-              exams.isNotEmpty;
+          // 只有全部学期/轮次都检索成功才算读全：部分失败（EXAM_ERROR 带
+          // 部分数据、或 EXAM_DONE 但 failedRounds>0）时 examsFound=false，
+          // 合并层保留上次同步的考试，避免失败轮次的旧考试被全量替换删掉。
+          final failedRounds =
+              (state['failedRounds'] as num?)?.toInt() ?? 0;
+          final examsFound = stage == 'EXAM_DONE' && failedRounds == 0;
 
           if (courses.isEmpty && unslotted.isEmpty) {
+            if (stage != 'DONE') {
+              // 考试阶段说明课表已解析过、靠 sessionStorage 回挂；回挂丢失时
+              // courses 为空，继续轮询只会反复命中同一结果卡死。直接结束本次
+              // 同步（不落盘、不覆盖旧数据），让用户重新同步。
+              _finished = true;
+              _probeTimer?.cancel();
+              _slowFallbackTimer?.cancel();
+              if (mounted) {
+                await showDialog<void>(
+                  context: context,
+                  builder: (dialogCtx) => AlertDialog(
+                    title: const Text('同步未完成', style: TextStyle(fontSize: 16)),
+                    content: const Text('课表数据在读取考试安排时丢失，本次同步未保存，请重新同步。'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogCtx).pop(),
+                        child: const Text('知道了'),
+                      ),
+                    ],
+                  ),
+                );
+                if (mounted) Navigator.of(context).pop();
+              }
+              return;
+            }
             if (manualTrigger && mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(content: Text('当前页面未检测到课程数据，请确认已打开个人课表页')),
@@ -584,13 +611,17 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
             } catch (_) {}
           }
 
-          // 临时诊断：考试读取失败时弹出错误/页面结构信息，方便发截图定位。
-          if (exams.isEmpty &&
+          // 考试未读全时弹出提示（保留上次同步的考试），方便截图定位。
+          if (!examsFound &&
               mounted &&
-              (examStageError.isNotEmpty || state['examDebug'] != null)) {
+              (examStageError.isNotEmpty ||
+                  failedRounds > 0 ||
+                  state['examDebug'] != null)) {
             final debugText = examStageError.isNotEmpty
-                ? '读取失败：$examStageError'
-                : _formatExamDebug(state['examDebug']);
+                ? '读取失败：$examStageError\n已保留上次同步的考试安排。'
+                : failedRounds > 0
+                    ? '有 $failedRounds 个考试轮次未检索成功，已保留上次同步的考试安排，未用本次不完整数据覆盖。'
+                    : _formatExamDebug(state['examDebug']);
             await showDialog<void>(
               context: context,
               builder: (dialogCtx) => AlertDialog(

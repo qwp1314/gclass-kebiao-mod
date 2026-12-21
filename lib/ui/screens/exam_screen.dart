@@ -52,7 +52,10 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
       }
     });
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      // 三页常驻 _SlidingTabs：不可见时不空转重建（TickerMode 只停动画不停 Timer）。
+      if (mounted && TickerMode.of(context)) {
+        setState(() => _now = DateTime.now());
+      }
     });
   }
 
@@ -126,7 +129,7 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
     final isDark = theme.brightness == Brightness.dark;
     final today = DateTime(_now.year, _now.month, _now.day);
 
-    final all = widget.data.exams;
+    final all = widget.data.visibleExams;
     final upcoming = _sorted(
       all.where((e) => !e.isEndedAt(_now)).toList(),
       ascending: true,
@@ -280,7 +283,7 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
           ),
           const SizedBox(height: 6),
           Text(
-            '点右上角「+」选择「考试」添加，或刷新同步教务考试安排',
+            '点右上角「+」添加考试，或刷新同步教务考试安排',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
           ),
@@ -341,7 +344,10 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
     final timeText = parts.where((e) => e.isNotEmpty).join(' ');
     final place = exam.location.isEmpty ? '地点待定' : exam.location;
 
-    return Container(
+    return TactileTap(
+      pressedScale: 0.985,
+      onTap: () => widget.onExamTap(exam),
+      child: Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -484,13 +490,22 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
             ),
         ],
       ),
+      ),
     );
   }
 
   void _selectFilter(int next) {
     if (next == _filter) return;
     HapticFeedback.selectionClick();
-    _filterAnim.stop();
+    if (_filterAnim.isAnimating && _prevFilter != null) {
+      // 滑动中途再切：保留正在滑出的页与当前进度，只换目标页，
+      // 避免 stop+from(0) 把列表位置丢弃造成跳变。
+      setState(() {
+        _slideDir = next > _filter ? 1 : -1;
+        _filter = next;
+      });
+      return;
+    }
     final prev = _filter;
     setState(() {
       _prevFilter = prev;
@@ -552,9 +567,9 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final labels = [
-      '待考 ${widget.data.exams.where((e) => !e.isEndedAt(_now)).length}',
-      '已结束 ${widget.data.exams.where((e) => e.isEndedAt(_now)).length}',
-      '全部 ${widget.data.exams.length}',
+      '待考 ${widget.data.visibleExams.where((e) => !e.isEndedAt(_now)).length}',
+      '已结束 ${widget.data.visibleExams.where((e) => e.isEndedAt(_now)).length}',
+      '全部 ${widget.data.visibleExams.length}',
     ];
     final selectedBg = isDark ? _darkPill : _lightPill;
     final selectedFg = isDark ? _darkAccent : _lightAccent;
@@ -834,14 +849,13 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
       ),
     );
 
-    if (exam.source == ExamSource.manual) {
-      return TactileTap(
-        pressedScale: 0.978,
-        onTap: () => widget.onExamTap(exam),
-        child: card,
-      );
-    }
-    return card;
+    // 同步考试也可点开编辑/选色/删除（编辑与删除在重同步时保留，见 app.dart），
+    // 否则「手动选色后同步不覆盖」对同步考试根本不可达。
+    return TactileTap(
+      pressedScale: 0.978,
+      onTap: () => widget.onExamTap(exam),
+      child: card,
+    );
   }
 
   Widget _buildFootNote(BuildContext context) {

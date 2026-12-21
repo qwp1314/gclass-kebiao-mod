@@ -11,13 +11,11 @@ class ExamEditorResult {
 
 class ExamEditorSheet extends StatefulWidget {
   final ExamItem? existing;
-  final bool embedded;
   final int initialColorIndex;
 
   const ExamEditorSheet({
     super.key,
     this.existing,
-    this.embedded = false,
     this.initialColorIndex = 0,
   });
 
@@ -130,6 +128,9 @@ class _ExamEditorSheetState extends State<ExamEditorSheet> {
       note: _noteCtrl.text.trim(),
       colorIndex: _colorIndex,
       colorPinned: _colorTouched,
+      // 编辑已同步考试后标记为用户版本，重同步保留、不被教务数据覆盖。
+      isEditedByUser: (existing?.isEditedByUser ?? false) ||
+          existing?.source == ExamSource.synced,
       source: existing?.source ?? ExamSource.manual,
     );
     Navigator.of(context).pop(ExamEditorResult(exam: exam));
@@ -179,7 +180,9 @@ class _ExamEditorSheetState extends State<ExamEditorSheet> {
     return [              Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: Text(
-                  '手动添加的考试仅保存在本机，与教务同步的考试互不影响。',
+                  widget.existing?.source == ExamSource.synced
+                      ? '这是教务同步的考试：编辑与手动选色在重同步时保留，删除后同步不会恢复。'
+                      : '手动添加的考试仅保存在本机，与教务同步的考试互不影响。',
                   style: TextStyle(fontSize: 12, color: subColor),
                 ),
               ),
@@ -354,16 +357,6 @@ class _ExamEditorSheetState extends State<ExamEditorSheet> {
     final theme = Theme.of(context);
     final inset = MediaQuery.of(context).viewInsets.bottom;
     final isEdit = widget.existing != null;
-    if (widget.embedded) {
-      return Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: _fieldWidgets(context, isEdit),
-        ),
-      );
-    }
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 14, 20, 20 + inset),
       child: Form(

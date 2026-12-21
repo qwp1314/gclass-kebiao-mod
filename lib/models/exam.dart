@@ -19,6 +19,12 @@ class ExamItem {
   final int colorIndex;
   /// 用户手动选过色系后置为 true，后续同步/同科匹配不再覆盖。
   final bool colorPinned;
+
+  /// 用户编辑过已同步考试：重同步时保留用户版本（同课程 isEditedByUser）。
+  final bool isEditedByUser;
+
+  /// 用户删除已同步考试后的墓碑：不显示、不提醒，重同步不复活。
+  final bool isHidden;
   final ExamSource source;
 
   const ExamItem({
@@ -32,6 +38,8 @@ class ExamItem {
     this.note = '',
     this.colorIndex = 0,
     this.colorPinned = false,
+    this.isEditedByUser = false,
+    this.isHidden = false,
     this.source = ExamSource.manual,
   });
 
@@ -64,7 +72,11 @@ class ExamItem {
     final m = int.tryParse(parts[1]);
     final d = int.tryParse(parts[2]);
     if (y == null || m == null || d == null) return null;
-    return DateTime(y, m, d);
+    final dt = DateTime(y, m, d);
+    // DateTime 会溢出归一（2026-02-30 -> 03-02），非法日期必须判空，
+    // 否则显示日期与星期/倒计时/提醒的实际日期对不上。
+    if (dt.year != y || dt.month != m || dt.day != d) return null;
+    return dt;
   }
 
   DateTime? get startDateTime {
@@ -120,9 +132,6 @@ class ExamItem {
     return s.isNotEmpty ? s : e;
   }
 
-  bool matchesCourseName(String courseName) =>
-      normalizeName(subject) == normalizeName(courseName);
-
   ExamItem copyWith({
     String? id,
     String? subject,
@@ -134,6 +143,8 @@ class ExamItem {
     String? note,
     int? colorIndex,
     bool? colorPinned,
+    bool? isEditedByUser,
+    bool? isHidden,
     ExamSource? source,
   }) {
     return ExamItem(
@@ -147,6 +158,8 @@ class ExamItem {
       note: note ?? this.note,
       colorIndex: colorIndex ?? this.colorIndex,
       colorPinned: colorPinned ?? this.colorPinned,
+      isEditedByUser: isEditedByUser ?? this.isEditedByUser,
+      isHidden: isHidden ?? this.isHidden,
       source: source ?? this.source,
     );
   }
@@ -172,6 +185,8 @@ class ExamItem {
       colorIndex: (json['colorIndex'] as num?)?.toInt() ??
           CourseItem.defaultColorIndexForName(subject),
       colorPinned: json['colorPinned'] == true,
+      isEditedByUser: json['isEditedByUser'] == true,
+      isHidden: json['isHidden'] == true,
       source: (json['source'] as String?) == 'synced'
           ? ExamSource.synced
           : ExamSource.manual,
@@ -189,6 +204,8 @@ class ExamItem {
         'note': note,
         'colorIndex': colorIndex,
         'colorPinned': colorPinned,
+        if (isEditedByUser) 'isEditedByUser': true,
+        if (isHidden) 'isHidden': true,
         'source': source == ExamSource.synced ? 'synced' : 'manual',
       };
 

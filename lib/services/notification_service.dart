@@ -247,7 +247,7 @@ class NotificationService {
     }
 
     // 考试：全部未来的考试都写入系统日历（不受 21 天窗口限制），提前 1 小时提醒。
-    final exams = [...data.exams]..sort((a, b) {
+    final exams = [...data.visibleExams]..sort((a, b) {
         final byDate = a.date.compareTo(b.date);
         return byDate != 0 ? byDate : a.startTime.compareTo(b.startTime);
       });
@@ -290,7 +290,7 @@ class NotificationService {
         return const CalendarSyncResult(status: 'NO_PERMISSION', syncedCount: 0);
       }
     }
-    if (!data.hasAnyCourses) {
+    if (!data.hasAnyCourses && data.visibleExams.isEmpty) {
       await NativeBridge.clearCalendarEvents();
       return const CalendarSyncResult(status: 'OK', syncedCount: 0);
     }
@@ -336,7 +336,7 @@ class NotificationService {
     if (_isAndroid) {
       // Engine 1: App Native Kotlin AlarmManager
       if (data.reminderEnabled &&
-          (data.hasAnyCourses || data.exams.isNotEmpty)) {
+          (data.hasAnyCourses || data.visibleExams.isNotEmpty)) {
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
         final leadMinutes = data.reminderMinutesBefore.clamp(5, 60);
@@ -376,7 +376,7 @@ class NotificationService {
         }
 
         // 考试提醒：考前一晚 20:00 + 开考前 1 小时，独立 id 段与课表提醒互不冲突。
-        final exams = [...data.exams]..sort((a, b) {
+        final exams = [...data.visibleExams]..sort((a, b) {
             final byDate = a.date.compareTo(b.date);
             return byDate != 0
                 ? byDate
@@ -434,7 +434,7 @@ class NotificationService {
     // iOS fallback using flutter_local_notifications
     if (!_initialized ||
         !data.reminderEnabled ||
-        (!data.hasAnyCourses && data.exams.isEmpty)) {
+        (!data.hasAnyCourses && data.visibleExams.isEmpty)) {
       return 0;
     }
 
@@ -487,7 +487,7 @@ class NotificationService {
     }
 
     // iOS exam reminders: 考前一晚 20:00 + 开考前 1 小时
-    final exams = [...data.exams]..sort((a, b) {
+    final exams = [...data.visibleExams]..sort((a, b) {
         final byDate = a.date.compareTo(b.date);
         return byDate != 0 ? byDate : a.startTime.compareTo(b.startTime);
       });

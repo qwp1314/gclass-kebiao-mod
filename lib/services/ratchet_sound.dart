@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audioplayers/audioplayers.dart';
 
 /// 棘轮轻响：播放 assets/sounds/ratchet.wav，极短「嗒」一声。
@@ -6,38 +8,38 @@ class RatchetSound {
   RatchetSound._();
 
   static final AudioPlayer _player = AudioPlayer(playerId: 'gclass-ratchet');
-  static bool _inited = false;
-  static bool _sourceReady = false;
+  static Future<void>? _preloadFuture;
+  static Future<void> _tickChain = Future<void>.value();
+  static int _tickGeneration = 0;
 
   /// 打开选周弹层前预热：加载音频到低延迟通道，首次滚动即可发声。
-  static Future<void> preload() async {
-    if (_inited) return;
-    _inited = true;
-    try {
-      await _player.setPlayerMode(PlayerMode.lowLatency);
-      await _player.setReleaseMode(ReleaseMode.stop);
-      await _player.setSource(AssetSource('sounds/ratchet.wav'));
-      _sourceReady = true;
-    } catch (_) {
-      _inited = false;
-    }
+  /// 并发调用共用同一个 Future，tick 不会与 setSource 抢跑。
+  static Future<void> preload() {
+    return _preloadFuture ??= () async {
+      try {
+        await _player.setPlayerMode(PlayerMode.lowLatency);
+        await _player.setReleaseMode(ReleaseMode.stop);
+        await _player.setSource(AssetSource('sounds/ratchet.wav'));
+      } catch (_) {
+        _preloadFuture = null; // 失败后下次打开弹层可重试
+      }
+    }();
   }
 
-  /// 响一声「嗒」：从头重放，叠在下一次滚动之前不等待上一声播完。
-  static Future<void> tick() async {
-    try {
-      if (!_inited) await preload();
-      await _player.stop();
-      if (_sourceReady) {
+  /// 响一声「嗒」：从头重放。快速滚动时串行执行，避免多个 stop/resume
+  /// 交错把声音吞掉；还没轮到就被更新的 tick 覆盖的旧 tick 直接跳过。
+  static void tick() {
+    final generation = ++_tickGeneration;
+    _tickChain = _tickChain.then((_) async {
+      if (generation != _tickGeneration) return;
+      try {
+        await preload();
+        if (generation != _tickGeneration) return;
+        await _player.stop();
         await _player.resume();
-      } else {
-        await _player.play(
-          AssetSource('sounds/ratchet.wav'),
-          mode: PlayerMode.lowLatency,
-        );
+      } catch (_) {
+        // 声音失败不影响选周交互。
       }
-    } catch (_) {
-      // 声音失败不影响选周交互。
-    }
+    });
   }
 }

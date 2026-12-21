@@ -31,6 +31,28 @@ void main() {
     expect(back.source, ExamSource.manual);
   });
 
+  test('ExamItem 非法日期判空、编辑/墓碑标记 json 往返', () {
+    const bad = ExamItem(id: 'x', subject: '科目', date: '2026-02-30');
+    expect(bad.dateOnly, isNull);
+    const e = ExamItem(
+      id: 'sync_exam_1',
+      subject: '科目',
+      date: '2026-12-29',
+      source: ExamSource.synced,
+      isEditedByUser: true,
+      isHidden: true,
+    );
+    final back = ExamItem.fromJson(e.toJson());
+    expect(back.isEditedByUser, isTrue);
+    expect(back.isHidden, isTrue);
+    expect(back.source, ExamSource.synced);
+    // 旧数据无新字段时默认 false
+    final legacy = ExamItem.fromJson(
+        {'id': 'a', 'subject': '科目', 'date': '2026-12-29'});
+    expect(legacy.isEditedByUser, isFalse);
+    expect(legacy.isHidden, isFalse);
+  });
+
   testWidgets('ExamScreen renders hero, filters and cards without overflow',
       (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -67,6 +89,18 @@ void main() {
           colorIndex: 1,
         ),
         ExamItem(
+          id: 'e-hidden',
+          subject: '已删除的同步考试',
+          date: d(5),
+          startTime: '09:00',
+          endTime: '11:00',
+          location: '明辨楼302',
+          seat: '',
+          colorIndex: 3,
+          source: ExamSource.synced,
+          isHidden: true,
+        ),
+        ExamItem(
           id: 'e3',
           subject: '已考完的科目',
           date: d(-2),
@@ -93,6 +127,8 @@ void main() {
     expect(find.text('+ 添加考试'), findsNothing);
     expect(find.text('高等数学A（一）'), findsWidgets);
     expect(find.text('座位 23'), findsOneWidget);
+    expect(find.text('已删除的同步考试'), findsNothing);
+    expect(find.text('待考 2'), findsOneWidget);
     await tester.tap(find.text('已结束 1'));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('已考完的科目'), findsOneWidget);

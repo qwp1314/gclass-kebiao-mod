@@ -110,6 +110,10 @@ class TimetableData {
 
   bool get hasAnyCourses => courses.isNotEmpty || unslottedCourses.isNotEmpty;
 
+  /// 未被用户删除的考试（已同步考试删除后留墓碑 isHidden，不展示不提醒）。
+  List<ExamItem> get visibleExams =>
+      exams.where((e) => !e.isHidden).toList();
+
   bool isCourseHiddenOrExempt(CourseItem c) =>
       c.isHidden || exemptCourseNames.contains(c.name);
 

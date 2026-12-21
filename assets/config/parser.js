@@ -1,6 +1,6 @@
 /**
  * GDBTU (广东工商职业技术大学) Kingo PC Timetable Parser & Auto-Sync Helper
- * Version: 2026.12.20.20
+ * Version: 2026.12.21.1
  *
  * Runs locally inside the Flutter InAppWebView. Zero credentials or PII are ever
  * collected or transmitted outside the device.
@@ -347,7 +347,7 @@
     const dayOfWeek = dayMap[m[1]];
     const startPeriod = parseInt(m[2], 10);
     const endPeriod = m[3] ? parseInt(m[3], 10) : startPeriod;
-    if (!dayOfWeek || isNaN(startPeriod) || isNaN(endPeriod) || startPeriod > 10 || endPeriod > 10) {
+    if (!dayOfWeek || isNaN(startPeriod) || isNaN(endPeriod) || startPeriod < 1 || endPeriod < startPeriod || endPeriod > 11) {
       return null;
     }
 
@@ -1278,6 +1278,7 @@
         return {
           exams: [],
           isEmpty: true,
+          foundTable: true,
           semesterCode,
           semesterName,
           roundCode,
@@ -1316,9 +1317,12 @@
     }
 
     if (!examTable || !colIdx) {
+      // 没找到考试表 != 没有考试：登录失效/错误页也长这样，
+      // 必须让上层计为检索失败，否则假空结果会清空已同步考试。
       return {
         exams: [],
         isEmpty: true,
+        foundTable: false,
         semesterCode,
         semesterName,
         roundCode,
@@ -1390,6 +1394,7 @@
     return {
       exams,
       isEmpty: exams.length === 0,
+      foundTable: true,
       semesterCode,
       semesterName,
       roundCode,
@@ -1485,7 +1490,9 @@
         return null;
       }
       const parsedDoc = new win.DOMParser().parseFromString(html, 'text/html');
-      return parseKingoExamDocument(parsedDoc, meta);
+      const parsed = parseKingoExamDocument(parsedDoc, meta);
+      // 页面里没有考试表（多半是登录失效/错误页）不算检索成功。
+      return parsed && parsed.foundTable ? parsed : null;
     } catch (_) {
       return null;
     } finally {
@@ -1542,6 +1549,7 @@
       const seenExamIds = new Set();
       let semesters = [];
       let chosenSemesterName = '';
+      let timetableSemesterName = '';
       let roundsFound = 0;
       let queriedRounds = 0;
       let failedRounds = 0;
@@ -1580,7 +1588,7 @@
           throw new Error(`未读取到学年学期选项（当前选项：${rawOpts || '空'}）`);
         }
         const saved = loadSavedTimetable();
-        const timetableSemesterName = (saved && saved.semesterName) || '';
+        timetableSemesterName = (saved && saved.semesterName) || '';
         // 读取所有学年学期的所有考试轮次（不只当前学期）。
         semesters = allSemesters;
         chosenSemesterName = timetableSemesterName || (semesters[0] && semesters[0].name) || '';
@@ -1588,6 +1596,8 @@
         for (let semIndex = 0; semIndex < semesters.length; semIndex++) {
           const sem = semesters[semIndex];
           if (Date.now() > deadlineAt) {
+            // 未读完的学期计入失败：Dart 侧据此保留旧考试，不全量替换。
+            failedRounds += 1;
             roundErrors.push(`超出总时限，未读取：${sem.name}`);
             break;
           }
@@ -1628,6 +1638,7 @@
           }
           if (rounds.length === 0) {
             const rawRounds = getCleanSelectOptions(kslcSel).map((o) => `${o.code}=${o.name}`).join(',');
+            failedRounds += 1;
             roundErrors.push(`${sem.name}: 未出现考试轮次选项(${rawRounds || '空'})`);
             continue;
           }
@@ -1641,6 +1652,7 @@
           for (let roundIndex = 0; roundIndex < rounds.length; roundIndex++) {
             const round = rounds[roundIndex];
             if (Date.now() > deadlineAt) {
+              failedRounds += 1;
               roundErrors.push(`${round.name}: 超时`);
               break;
             }
@@ -1671,7 +1683,7 @@
                 ? String(reportDoc.body.textContent || '') : '';
               if (reportDoc && (afterText !== beforeText || afterText.includes('没有检索到记录'))) {
                 const p = parseKingoExamDocument(reportDoc, meta);
-                if (p && (p.exams.length > 0 || afterText.includes('没有检索到记录'))) parsed = p;
+                if (p && p.foundTable) parsed = p;
               }
             } catch (_) {}
 
@@ -1706,7 +1718,8 @@
           stage: 'EXAM_DONE',
           exams: allExams,
           semesters,
-          semesterName: timetableSemesterName || chosenSemesterName || undefined,
+          // 只回课表学期名：考试下拉最新学期可能不是课表学期，不能污染课表学期名。
+          semesterName: timetableSemesterName || undefined,
           roundsFound,
           queriedRounds,
           failedRounds,
@@ -1718,6 +1731,7 @@
           stage: 'EXAM_ERROR',
           error: String((err && err.message) || err || 'UNKNOWN'),
           exams: allExams,
+          semesterName: timetableSemesterName || undefined,
           semesters,
           roundsFound,
           queriedRounds,
@@ -2225,7 +2239,7 @@
           parsed.unslottedCourses,
           fallbackMeta.semesterName || null,
           syncMode,
-          getExamUrl(urls),
+          urls,
           fallbackMeta
         );
       }
@@ -2236,7 +2250,7 @@
   }
 
   const api = {
-    version: '2026.12.20.20',
+    version: '2026.12.21.1',
     expandWeeks,
     parseCourseBlockHtml,
     parseKingoReportDocument,

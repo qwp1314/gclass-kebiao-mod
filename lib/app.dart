@@ -46,7 +46,7 @@ class AppController extends ChangeNotifier {
     await _widgetService.init();
     await _notificationService.init();
     await _widgetService.syncWidgets(_data, config);
-    if ((_data.hasAnyCourses || _data.exams.isNotEmpty) &&
+    if ((_data.hasAnyCourses || _data.visibleExams.isNotEmpty) &&
         (_data.reminderEnabled || _data.calendarReminderEnabled)) {
       await _notificationService.rescheduleAll(_data, config);
     }
@@ -152,7 +152,7 @@ class AppController extends ChangeNotifier {
     final matched = _courseColorForSubject(subject, _data.courses);
     if (matched != null) return matched;
     final used = <int>{
-      for (final e in _data.exams)
+      for (final e in _data.visibleExams)
         if (e.id != ignoreId) e.colorIndex,
     };
     if (preferred != null && !used.contains(preferred)) return preferred;
@@ -184,9 +184,19 @@ class AppController extends ChangeNotifier {
     }
     final used = <int>{for (final e in manual) e.colorIndex};
     final incoming = <ExamItem>[];
+    final seenIds = <String>{};
     for (final raw in payload.exams) {
       if (raw.subject.trim().isEmpty || raw.dateOnly == null) continue;
+      // 同一场考试出现在多个轮次时解析器按轮次去重、id 却相同，这里再去重，
+      // 避免列表里出现两条同 id（编辑/删除按 id 定位会串）。
+      if (!seenIds.add(raw.id)) continue;
       final prev = prevSynced[raw.id];
+      // 用户编辑过或删除（墓碑）过的同步考试保留用户版本，不被教务数据覆盖/复活。
+      if (prev != null && (prev.isEditedByUser || prev.isHidden)) {
+        used.add(prev.colorIndex);
+        incoming.add(prev);
+        continue;
+      }
       int? color;
       if (prev != null && prev.colorPinned) {
         color = prev.colorIndex.abs() % CoursePalette.presets.length;
@@ -224,7 +234,9 @@ class AppController extends ChangeNotifier {
         ? exam.colorIndex.abs() % CoursePalette.presets.length
         : resolveExamColorIndex(
             exam.subject,
-            preferred: idx >= 0 ? exam.colorIndex : null,
+            // 新建也传表单里预览的色号，避免保存后颜色与表单不一致
+            //（同名课程色仍优先，与同步逻辑一致）。
+            preferred: exam.colorIndex,
             ignoreId: exam.id,
           );
     final next = exam.copyWith(colorIndex: color);
@@ -240,9 +252,17 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> deleteExam(String examId) async {
-    _data = _data.copyWith(
-      exams: _data.exams.where((e) => e.id != examId).toList(),
-    );
+    // 已同步考试删除后留墓碑（isHidden），否则下次同步会原样复活；
+    // 手动考试直接删掉。
+    final next = <ExamItem>[];
+    for (final e in _data.exams) {
+      if (e.id != examId) {
+        next.add(e);
+      } else if (e.source == ExamSource.synced) {
+        next.add(e.copyWith(isHidden: true));
+      }
+    }
+    _data = _data.copyWith(exams: next);
     await _storageService.saveTimetable(_data);
     notifyListeners();
     await _syncSideEffects();

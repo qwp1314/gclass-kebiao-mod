@@ -40,7 +40,7 @@ class ConfigService {
     return rootBundle.loadString('assets/config/parser.js');
   }
 
-  /// Silently checks https://arousx.fun/kebiao/config.json & parser.js.
+  /// Silently checks https://arousx.fun/kebiao/config.json.
   /// Never uploads any student data. Returns updated config if successful.
   Future<AppRemoteConfig?> refreshRemoteConfig() async {
     try {
@@ -57,25 +57,8 @@ class ConfigService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_cachedConfigKey, decoded);
 
-      // Also fetch latest parser.js over HTTPS
-      final parserUrl = config.urls.parserScriptUrl;
-      if (parserUrl.startsWith('https://')) {
-        try {
-          final jsRes = await http
-              .get(Uri.parse(parserUrl))
-              .timeout(const Duration(seconds: 6));
-          if (jsRes.statusCode == 200) {
-            final jsBody = utf8.decode(jsRes.bodyBytes);
-            // Never cache remote parser.js: it must always match the APK's
-            // bundled parser, otherwise new exam-sync fixes have no effect.
-            if (jsBody.contains('__GDBTU_PARSER__')) {
-              await prefs.remove(_cachedParserKey);
-            }
-          }
-        } catch (_) {
-          // Keep cached or bundled parser.js
-        }
-      }
+      // parser.js 永远用 APK 内置版本（见 loadParserScript），不再拉远程脚本。
+      await prefs.remove(_cachedParserKey);
 
       return config;
     } catch (_) {

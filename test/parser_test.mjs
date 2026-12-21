@@ -217,6 +217,22 @@ assert.equal(result.unslottedCourses[0].timeLocation, '1-16周');
 
 // 4. Kingo list-view endpoint parser (main conversation verified method)
 {
+  // 第 11 节在作息表内（星湖 1..11），不能被当作无效节次丢到未排课
+  const seg11 = parser.parseKingoListTimeLocationSegment(
+    '1-16周 五[10-11] 信义楼304'
+  );
+  assert.ok(seg11);
+  assert.equal(seg11.startPeriod, 10);
+  assert.equal(seg11.endPeriod, 11);
+  assert.equal(
+    parser.parseKingoListTimeLocationSegment('1-16周 五[0-1] 信义楼304'),
+    null
+  );
+  assert.equal(
+    parser.parseKingoListTimeLocationSegment('1-16周 五[8-7] 信义楼304'),
+    null
+  );
+
   const seg = parser.parseKingoListTimeLocationSegment(
     '3,9,12-14周 六[3-4] 教学楼2-302 大数据技术基础实训室（二）(54)'
   );
