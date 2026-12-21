@@ -1,78 +1,45 @@
-# GClass 课刻 · 液体玻璃组件二改版
+# GClass 课刻 · 二改与工程说明
 
-以 [ArousX/gdbtu-kebiao](https://github.com/ArousX/gdbtu-kebiao) 的 **v1.0.2（1.0.2+3）** 为基线做的非官方二改，**只重做 Android 桌面小组件层**，App 本体（课表同步、教务登录、提醒、UI）完全保持上游原样。
+本仓库是 [ArousX/gdbtu-kebiao](https://github.com/ArousX/gdbtu-kebiao) 的非官方二改版，按上游 **GPL-3.0** 协议分发并保留原作者署名。最初从重做 Android 液体玻璃桌面组件起步，现已演进为包含课表同步、考试安排、学期 / 周数 / 作息读取与组件体验维护的完整分支。
 
-> 本项目按上游 **GPL-3.0** 协议分发，保留原作者署名与 LICENSE；衍生分发请同样开源。
+> 日常使用说明、下载方式和本地构建请优先看主文档 [README.md](README.md)。
 
-## 改了什么
+## 相对上游的主要改动
 
-| 项目 | 上游 1.0.2 | 本项目 |
-| --- | --- | --- |
-| 组件外观 | 浅色简洁卡（固定浅色） | 液体玻璃：26dp 圆角、多层内高光、双描边；浅色淡天蓝玻璃 / 深色暗玻璃 |
-| 深浅色 | 无 | 跟随系统自动切换（`values-night` + 运行时选底图） |
-| 2×2 小卡 | 静态徽标+课名+教室+时段（App 不打开就不更新） | 每分钟实时选课（正在上优先，否则最近一节），红色倒计时自动缩字号（14 → 12.5 → 11.5sp） |
-| 4×2 大卡 | 3 行静态文本 | 可滑动列表（ListView + RemoteViewsService），每行左侧色条、行内 `教室 · 距上课 1 小时 48 分钟` |
-| 倒计时 | 无 | `距上课 12 分钟` / `距上课 1 小时 48 分钟` / `上课中 · 剩 20 分钟` / `已下课` |
-| 刷新机制 | 两个组件各自排闹钟（易差 1 分钟） | 单一节拍器 `WidgetTick`：整分钟 +400ms 唤醒一次，同时刷新两张卡 |
-| 添加组件 | 只能进系统组件选择器找 | 长按图标 → 「添加组件」→ 系统 `requestPinAppWidget` 授权框，小卡确认后自动接着加大卡 |
+| 方向 | 当前实现 |
+| --- | --- |
+| 桌面组件视觉 | 液体玻璃浅色 / 深色双主题，26dp 圆角、多层内高光与双描边；组件跟随系统深浅色切换 |
+| 4×2 大卡 | 可滚动今日 / 明日课程列表，整分钟刷新；今日 / 明日两页同步平移切换，静止帧不重播动画；增加卡片厚度层次，移除陀螺仪倾斜 |
+| 2×2 小卡 | 实时选正在上或下一节课，显示教室、时段与倒计时；整分钟自刷新 |
+| 刷新与添加 | 单节拍器统一刷新两张卡；长按图标「添加组件」或设置页一键唤起系统组件授权 |
+| 课表导入 | 接入教务同源列表接口（GBK 解码），同时保留二维表兜底与课表直连页兜底 |
+| 同步元数据 | 自动读取学期、当前教学周、总周数与第 1 周周一日期，不再固定 20 周；读取并匹配校区作息 |
+| 考试安排 | 新增独立考试页，支持多学期 / 多轮次读取、同源 fetch 兜底、日期按原文读取、倒计时、筛选、编辑选色与删除墓碑 |
+| 课表交互 | 周表长按拖拽只改当周（支持周末自动展开）、玻璃滚轮选周、滚动位置保留、非本周课程幽灵显示 |
+| 提醒与日历 | 系统日历托管、本地课前通知、精准闹钟 / 电池优化体检与课前分钟数选择 |
+| 校区作息 | 星湖 11 节、大旺 10 节（大旺删除原第 11 节），支持自动匹配与自定义覆盖 |
+| 入口与更新 | 移除「关于制作者」入口；应用内更新改为读取本仓库 GitHub Releases；反馈改为提交到本仓库 Issues |
+| 版本管理 | 正式版 `vX.Y.Z+code`；测试版从正式版后追加数字递增（如 `v2.3.2.1`） |
 
-数据来源仍是上游 Dart 写入的 `HomeWidgetPreferences`（`widget_header` / `widget_list_json` / `widget_next_*`），组件只读不改，所以 App 与组件不会打架。
+## 桌面组件实现要点
 
-## 目录
+- 源码位于 `glass-widgets/android/`，在 `flutter create` 之后由 `tools/integrate_glass_widgets.py` 并入 `android/`，并由 `scripts/prepare_native.mjs` 提供 Android 平台基础配置。
+- 大卡采用单层容器 + 双页同步平移结构，只更新内容不重播切页动画；静止帧不复位当前显示的 flipper，避免桌面刷新时闪回。
+- 组件数据由 App 写入 `HomeWidgetPreferences`（大卡列表与下一节课字段），原生端只读渲染；App 与组件通过节拍器刷新保持时间一致。
+- 如遇华为等桌面的一键添加限制，可在系统权限中允许「桌面快捷方式」，或回到桌面双指捏合 → 添加小组件 → 搜索「GClass」手动添加。
 
-```
-glass-widgets/
-  android/src/com/gclass/wpatch/     # 组件渲染 / 节拍器 / 一键添加（Java，R 无关，靠 getIdentifier 找资源）
-  android/res/layout/                # 玻璃版布局（widget_next_class / widget_today_list / widget_row_item）
-  android/res/drawable/              # 玻璃底图：widget_bg_hero_* / widget_bg_card_* / widget_row_card 等
-  android/res/values,values-night/   # gc_w_* 深浅两套文字色
-  android/res/xml/shortcuts.xml      # 长按图标的「添加组件」入口
-  android/AndroidManifest.entries.xml # 需要并入清单的条目（已注明替换哪两处）
-tools/build-patched-apk.sh           # 把补丁打进官方 APK 的可复现脚本
-```
+## 发布流程
 
-## 构建
-
-**方式 A：补丁官方 APK（本仓库采用并已实测）**
-
-```bash
-./tools/build-patched-apk.sh GClass-课刻-v1.0.2.apk ./your.keystore youralias yourpass
-```
-
-脚本做的事：`apktool d -s` 解包 → 覆盖 `res/` 玻璃资源 → 改清单（两个组件 receiver 换成 `com.gclass.wpatch.*`，新增服务/节拍器/一键添加）→ `javac + d8` 编出 `classes3.dex` → `apktool b` → `zipalign` → `apksigner`。
-
-> 关键点：资源表里既有的 2972 个资源 ID 保持原值（只新增），所以官方 dex 里的 `R` 引用不会错位。
-
-**方式 B：并入上游源码重编（现在的做法，推荐）**
-
-```bash
-flutter create --org fun.arousx --project-name gdbtu_kebiao --platforms android .
-node scripts/prepare_native.mjs
-python3 tools/integrate_glass_widgets.py   # 复制 Java 补丁类与玻璃资源、改清单、改 MainActivity、写 R8 保留规则
-flutter pub get && flutter build apk --release
-```
-
-`integrate_glass_widgets.py` 会顺手把 `android.app.shortcuts` 挂到首页 Activity，并在清单里加 `io.flutter.embedding.android.EnableImpeller=false`：Flutter 3.27 起 Impeller 默认开启，个别机型一到启动就闪退，关掉即可正常进 App。
-
-**当前版本（本仓库 HEAD）** 还包含两处 App 内改动：
-
-- 设置页删除「关于制作者 · ArousX」整个条目（`lib/ui/screens/settings_screen.dart`，`creator_screen.dart` 文件保留）
-- 大旺校区作息改为 10 节，删除原第 11 节（21:10–21:55）：`assets/config/config.json` 的 `campusSchedules.dawang.bellSchedule` 与 `lib/models/app_config.dart` 的 `defaultDawangBellSchedule` 同步改动；星湖校区仍 11 节
-
-## 安装注意
-
-- 与官方包签名不同，**安装前需先卸载官方版本**，App 数据会清空，装好后重新登录教务同步一次课表。
-- 桌面长按图标出现「添加组件」；个别启动器不支持 pin 快捷方式时，会提示改用长按桌面手动添加。
-- 组件每分钟自对齐；若刚装上还停在旧数字，等一拍即可。
+1. 更新 `pubspec.yaml` 的 `version`、`version_name.txt`（本地使用）与 `RELEASE_NOTES.md`。
+2. 运行回归测试：
+   ```bash
+   node test/parser_test.mjs
+   flutter analyze --no-pub
+   flutter test --no-pub
+   ```
+3. 推送代码并创建 tag（例如 `git tag v2.3.2+198 && git push origin 'refs/tags/v2.3.2+198'`）。
+4. GitHub Actions 自动执行测试、构建 Android Release APK，并用 `RELEASE_NOTES.md` 创建本仓库的 GitHub Release。
 
 ## 免责
 
-非官方改版，与作者 ArousX 无关；上游若更新（1.0.3+）需重新打补丁。仅个人学习与自用。
-
-## 应用内更新（对接自己的 GitHub Releases）
-
-- 检查更新地址：`https://api.github.com/repos/qwp1314/gclass-kebiao-mod/releases/latest`（仓库需为 public，否则匿名请求 404）
-- 版本号规则：Release 的 tag 形如 `v1.0.3+5`，`+` 后即 versionCode；App 用 versionCode 优先、再比 semver 判断是否为新版
-- 更新内容：取 Release 正文（`RELEASE_NOTES.md`），每条一行，自动去掉 `-`、`**` 等 Markdown 符号
-- 安装包：取 Release 里第一个 `.apk` 资产，直接走 `browser_download_url` 下载，大小显示用资产的 `size`
-- 发新版：改 `RELEASE_NOTES.md` → 跑 `tools/release.sh 1.0.3+5`，CI 会解码 `KEYSTORE_BASE64` 用同一套签名（`b40c6df5…`）打 release 包并自动建 Release，保证能覆盖安装
+本项目为非官方改版，与广东工商职业技术大学官方及原作者 ArousX 无关；教务页面若改版可能需要更新 `assets/config/parser.js`。软件按「现状（AS IS）」提供，详见 [LICENSE](LICENSE)。

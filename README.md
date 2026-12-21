@@ -1,86 +1,100 @@
 <div align="center">
-  <img src="assets/icon/app_icon.png" alt="GClass 课刻" width="88" height="88" />
-  <h1>GClass 课刻（广工商极速课表）</h1>
-  <p>专为广东工商职业技术大学（GDBTU）学生打造的极速离线课表 App</p>
+  <img src="assets/icon/app_icon.png" alt="GClass 课刻" width="96" height="96" />
+  <h1>GClass 课刻</h1>
+  <p><strong>广东工商职业技术大学（GDBTU）课表与考试安排 App</strong></p>
+  <p>一次登录教务，之后本地离线秒开；支持液体玻璃桌面小组件、考试安排、系统日历与课前提醒</p>
   <p>
+    <a href="https://github.com/qwp1314/gclass-kebiao-mod/releases/latest"><img src="https://img.shields.io/github/v/release/qwp1314/gclass-kebiao-mod?label=release" alt="Latest Release" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License: GPL-3.0" /></a>
-    <img src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white" alt="Flutter" />
-    <img src="https://img.shields.io/badge/Platform-Android%207.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+" />
-    <a href="https://arousx.fun/kebiao/"><img src="https://img.shields.io/badge/Official-Download%20Page-10B981" alt="Download" /></a>
+    <img src="https://img.shields.io/badge/Flutter-3.27-02569B?logo=flutter&logoColor=white" alt="Flutter 3.27" />
+    <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 7.0+" />
   </p>
 </div>
 
 ---
 
-**GClass 课刻** 的核心理念很简单：**首次登录教务系统同步一次整学期课表与校历，之后纯本地离线秒开**——不弹窗、无广告、不上传个人账号与课表隐私，支持星湖 / 大旺双校区作息与桌面小组件。
+**GClass 课刻** 是面向广东工商职业技术大学学生的非官方课表工具：登录学校教务系统同步一次，就能在本机离线查看单日 / 整周课表、考试安排、教学周与校区作息，并把课程与考试提醒托管到桌面小组件、系统日历或本地通知。
 
-> 官方下载页：https://arousx.fun/kebiao/
+> 本项目是基于 [ArousX/gdbtu-kebiao](https://github.com/ArousX/gdbtu-kebiao) 演进的个人二改版，按 **GPL-3.0** 协议开源；与广东工商职业技术大学官方及原作者无隶属或合作关系。当前正式版为 **v2.3.2（198）**。
 
-## 核心特性
+## 功能亮点
 
-- **全自动课表同步**：内置 WebView 登录学校统一身份认证（WebVPN + CAS），登录成功后自动跳转教务电脑端、识别当前教学周与开学日，一次性抓取整学期全部课程（自动处理单双周、4 节连堂去重与无固定时间公选课）。
-- **星湖 / 大旺双校区与自定义作息**：内置星湖校区（`08:00` 首节）与大旺校区（`08:15` 首节）完整作息表，首次导入即可选择校区，也支持逐节自定义上下课时间并一键恢复校区默认。
-- **今日优先 + 整周网格**：启动直达「今日课程」与下一节倒计时，当天课程结束后自动预告明日课表；底部一键切换整周课程网格。
-- **原生桌面小组件与课前提醒**：提供 Android 2×2「下一节课」与 4×2「今日课表」原生小组件，支持系统日历写入与本地课前闹钟提醒；切换校区或修改作息后自动同步刷新。
-- **手动加课与无损刷新**：支持手动新增课程/蹭课、微调临时教室、隐藏课程；重新同步教务课表时保留手动编辑项并智能提示冲突。
-- **轻量规则热更新与匿名反馈**：仅拉取公开的作息与网页解析规则（内置本地兜底，断网照常运行）；内置匿名双向意见反馈，作者回复可在 App「我的记录」中直接查看。
+- **一次登录，自动同步教务**
+  内置 WebView 走学校 WebVPN + CAS 登录，自动解析整学期课表、网络课、教学周与校历；支持教务同源列表接口（GBK）解析，并在列表异常时回退到个人课表二维表与课表直连页读取。
+- **学期、周数与作息自动读取**
+  同步时读取当前学期、当前教学周、总周数与第 1 周周一日期；自动识别星湖 / 大旺校区作息（星湖 11 节、大旺 10 节），也可按校区逐节自定义。
+- **考试安排模块**
+  从教务「课程考试 → 考试安排表」读取多学期、多轮次考试，考试日期严格按原文年月日读取；支持同源 fetch 兜底、待考 / 已结束 / 全部筛选、倒计时、手动添加与编辑、选色、删除。任一学期或轮次读取失败时不会用不完整数据覆盖已有考试；已编辑 / 已删除的考试在重同步时按用户版本保留。
+- **今日与周课表**
+  启动即看今日课程与下一节倒计时，当日课程结束后自动预告明日；周课表支持左右滑切周、玻璃滚轮选周、保留垂直滚动位置、长按拖拽调课（只改当周，不污染其他周）、冲突高亮与周末自动展开。
+- **液体玻璃桌面小组件**
+  提供 4×2「今日 / 明日课表」大卡与 2×2「下一节课」小卡：液态玻璃深浅色外观、整分钟自刷新、大卡今日 / 明日两页同步平移切换、静止帧不重播动画；已移除陀螺仪倾斜，避免误触发与耗电。
+- **提醒与系统日历**
+  支持写入「GClass」专属系统日历、本地课前通知、精确闹钟与电池白名单体检；课前提醒可选 10 / 15 / 20 / 30 分钟，含上课与考试提醒，并提供一键测试。
+- **手动编辑与无损重同步**
+  支持手动加课、蹭课、隐藏 / 免听、临时调课与颜色调整；重新同步课表时保留手动课程与用户编辑，遇到时段冲突会给出提示。
+- **应用内更新**
+  直接读取本仓库 GitHub Releases 检查新版本并下载安装包，支持多通道加速；解析器始终使用 APK 内置版本，避免远程旧脚本覆盖本地修复。
 
-## 隐私与安全承诺
+## 隐私说明
 
-1. **账号与课表 100% 纯本地存储**：同学在内置 WebView 中直接访问学校官方教务系统，学号、密码、Cookie 与解析后的课表数据**全部保存在手机本地**，绝不上传至任何第三方或作者服务器。
-2. **客户端零敏感密钥**：APK 内不包含任何后端管理凭据或私有密钥，所有远程交互仅限公开只读配置文件（`config.json` / `parser.js` / `release.json`）及用户主动触发的匿名反馈接口。
-3. **代码完全公开可审计**：本项目全部客户端源码开源，欢迎任意同学或开发者审查网络请求与数据流向。
+- 教务登录在学校官方 WebVPN / CAS 页面内完成，**学号、密码、Cookie、课表与考试数据均保存在手机本地**，不会上传到第三方服务器。
+- 仅在用户主动提交「意见反馈与 Bug 上报」时，将反馈内容发送到本项目的 GitHub Issues；不会附带教务账号、密码或课表数据。
+- 解析脚本随 APK 内置发布，不依赖下载远程脚本；完整源码公开可审计。
 
 ## 下载与安装
 
-- **推荐方式**：直接访问官网下载已签名的正式版 APK → https://arousx.fun/kebiao/
-- **关于 iOS 版本**：仓库中包含 WidgetKit 参考代码，但因 Apple Developer 开发者账号年费与 App Store 审核成本原因，目前暂未提供正式签名上架的 iOS 安装包。如你拥有 macOS 与 Apple 开发者签名环境，可自行拉取源码编译自签安装。
+- **正式版下载**：前往 [GitHub Releases](https://github.com/qwp1314/gclass-kebiao-mod/releases/latest) 下载最新 APK；App 设置页也支持直接检查更新并覆盖安装。
+- **系统要求**：Android 7.0（API 21）及以上。
+- **签名说明**：本项目各正式版使用同一签名，后续可直接覆盖升级；若手机曾安装上游官方版本，因签名不同需先卸载一次（会清空本地数据），再重新登录教务同步。
+- **iOS 说明**：仓库保留 WidgetKit 参考代码，目前仅自动构建 Android APK，未提供 iOS 签名安装包。
+
+## 版本号规则
+
+- 正式版采用 `v主版本.次版本.修订号`，Android `versionCode` 单调递增，例如 `v2.3.2+198`。
+- 测试版在对应正式版版本号后追加数字并逐次递增：`v2.3.2.1`、`v2.3.2.2`……
+- 推送 `v*` 格式的 tag 会触发 GitHub Actions 自动测试、构建 Android APK 并创建 GitHub Release。
 
 ## 项目结构
 
 ```text
-gdbtu-kebiao/
+.
 ├── assets/
 │   ├── config/
-│   │   ├── config.json          # 校历、星湖/大旺双校区作息与内置兜底配置
-│   │   └── parser.js            # 教务课表 DOM 解析脚本（支持规则热更新）
-│   └── icon/                    # 应用图标资源
+│   │   ├── config.json          # 学校入口、校历、星湖 / 大旺作息与默认配置
+│   │   └── parser.js            # 青果教务课表 / 考试 / 元数据解析脚本
+│   └── icon/                    # 应用图标
 ├── lib/
-│   ├── app.dart                 # 全局状态管理与路由入口
-│   ├── models/                  # 课程、课表状态、校区/作息配置模型
-│   ├── services/                # 本地存储、配置/更新、合并、小组件、提醒与反馈服务
+│   ├── app.dart                 # 全局状态与路由入口
+│   ├── models/                  # 课程、课表、考试、校区 / 作息模型
+│   ├── services/                # 存储、配置、合并、更新、提醒、桌面组件与反馈服务
 │   └── ui/
-│       ├── screens/             # 欢迎引导、今日、整周、教务同步、设置与作者页
-│       ├── theme/               # 视觉主题与动效规范
-│       └── widgets/             # 作息编辑器、课程弹窗、反馈页等交互组件
-├── native/
-│   ├── android/                 # Android 原生 Kotlin 桥接、小组件、闹钟与日历同步
-│   └── ios/                     # iOS WidgetKit 小组件模板与图标资源
-├── scripts/
-│   └── prepare_native.mjs       # 生成平台壳工程后注入原生代码与资源配置
-├── test/
-│   ├── parser_test.mjs          # Node.js 课表解析器单元测试
-│   └── timetable_logic_test.dart # Dart 课表/校区/作息逻辑单元测试
-└── .github/workflows/build.yml  # GitHub Actions 自动化测试与构建流水线
+│       ├── screens/             # 单日、周课表、考试安排、教务同步、引导与设置
+│       ├── theme/               # 液态玻璃视觉与动效
+│       └── widgets/             # 课程 / 考试编辑、作息编辑、选周与通用组件
+├── glass-widgets/               # 原生液体玻璃桌面组件（Java / RemoteViews / 资源）
+├── native/                      # Android 原生提醒 / 日历 / 旧组件与 iOS 参考模板
+├── scripts/prepare_native.mjs   # 注入原生平台配置
+├── tools/
+│   ├── integrate_glass_widgets.py # 合并玻璃组件到 Android 工程
+│   ├── patch_android_signing.py   # CI 注入正式签名
+│   └── release.sh                 # 发布辅助脚本
+├── test/                        # 解析器、课表逻辑、考试与周表拖拽测试
+├── RELEASE_NOTES.md             # 当前版本更新说明（Release 正文）
+└── .github/workflows/build.yml  # 测试、构建与本仓库 Release 发布流水线
 ```
 
 ## 本地开发与构建
 
-### 环境要求
-- Flutter SDK `>= 3.24`（Dart `>= 3.5.0 < 4.0.0`）
-- Node.js `>= 18`
-- Android SDK / JDK 17（构建 Android APK 时需要）
-
-### 快速构建步骤
+**环境要求**：Flutter 3.27.4（Dart `>=3.5.0 <4.0.0`）、Node.js 20、JDK 17、Android SDK。
 
 ```bash
-# 1. 克隆仓库
-git clone https://github.com/ArousX/gdbtu-kebiao.git
-cd gdbtu-kebiao
+# 1. 生成 Android 平台壳
+flutter create --org com.arousx --project-name gdbtu_kebiao --platforms android .
 
-# 2. 生成平台工程并注入原生小组件与桥接代码
-flutter create --org fun.arousx --project-name gdbtu_kebiao --platforms android,ios .
+# 2. 注入原生能力并合入液体玻璃桌面组件
 node scripts/prepare_native.mjs
+python3 tools/integrate_glass_widgets.py
 
 # 3. 安装依赖并运行测试
 flutter pub get
@@ -92,23 +106,10 @@ flutter test
 flutter build apk --release
 ```
 
-> 仓库已忽略 `.signing/`、`*.jks`、`key.properties` 等发布签名私钥；本地自编译默认使用调试签名，正式版请使用你自己的 keystore。
+正式版签名由 CI 通过仓库 Secrets（`KEYSTORE_BASE64`、`GCSTORE_PASS`、`GKEY_ALIAS`、`GKEY_PASS`）注入；本地自编译请使用自己的 keystore，仓库内不包含任何签名私钥。
 
-## 贡献与二开适配
+## 开源协议与免责声明
 
-- 欢迎提交 **Issue** 反馈 Bug 或提出新功能建议，也欢迎直接提 **Pull Request**。
-- 如果你想将本应用适配到**其他高校的教务系统**，通常只需修改 `assets/config/config.json`（校历与作息时间）和 `assets/config/parser.js`（教务网页解析逻辑），并通过 `node test/parser_test.mjs` 验证即可。
-
-## 开源协议
-
-本项目基于 **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** 开源。
-
-简明要点：
-- **允许**：自由阅读、学习、修改、二次开发和分发本软件源码。
-- **要求**：若你修改本项目并对外分发（包括重新打包 APK 或移植到其他学校），**必须保留原作者版权声明，并同样以 GPL-3.0 协议公开你的完整修改源码**，禁止闭源套壳或去除开源声明后分发。
-
-## 免责声明
-
-- 本项目为学生个人业余独立开发的开源工具，**与广东工商职业技术大学官方及教务处无任何隶属或合作关系**。
-- 课表数据来源于学校教务系统页面实时解析，若遇教务系统临时调课、停课或改版，请以学校官方教务系统与任课教师通知为准。
-- 本软件按「现状（AS IS）」提供，详见 [LICENSE](LICENSE) 中的免责条款。
+- 本项目基于 **GNU General Public License v3.0（GPL-3.0）** 开源，详见 [LICENSE](LICENSE)。二次分发或修改后分发须保留原作者署名并以同等协议公开完整修改源码。
+- 本项目为学生个人业余开发的非官方工具，与广东工商职业技术大学官方及教务处无关。
+- 课表、考试与作息数据来自学校教务系统页面解析，如遇教务临时调整或系统改版，请以学校官方通知为准；软件按「现状（AS IS）」提供，详见 LICENSE。
