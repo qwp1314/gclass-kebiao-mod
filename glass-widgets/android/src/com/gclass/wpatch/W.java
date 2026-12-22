@@ -2,6 +2,8 @@ package com.gclass.wpatch;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -24,6 +26,37 @@ final class W {
 
     static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** 系统当前深浅色模式（NIGHT_NO / NIGHT_YES） */
+    static int uiMode(Context c) {
+        try {
+            int sys = Resources.getSystem().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK;
+            if (sys != Configuration.UI_MODE_NIGHT_UNDEFINED) {
+                return sys;
+            }
+        } catch (Throwable ignored) {
+        }
+        return c.getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK;
+    }
+
+    /**
+     * 记录深浅色模式，返回 true 表示这次确实从深色切到了浅色（或反向）。
+     * 首次记录只存基线，不算切换，避免刚装完就整卡重建。
+     */
+    static synchronized boolean noteUiMode(Context c, int mode) {
+        if (mode == Configuration.UI_MODE_NIGHT_UNDEFINED) {
+            return false;
+        }
+        SharedPreferences p = prefs(c);
+        int last = p.getInt("widget_ui_mode", Configuration.UI_MODE_NIGHT_UNDEFINED);
+        if (last == mode) {
+            return false;
+        }
+        p.edit().putInt("widget_ui_mode", mode).commit();
+        return last != Configuration.UI_MODE_NIGHT_UNDEFINED;
     }
 
     static int id(Context c, String name) {

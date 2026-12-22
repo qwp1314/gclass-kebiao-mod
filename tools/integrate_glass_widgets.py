@@ -7,9 +7,10 @@
     python3 tools/integrate_glass_widgets.py
 
 做的事：
-  1. 复制 11 个 Java 补丁类到 android/app/src/main/java/com/gclass/wpatch/
+  1. 复制 12 个 Java 补丁类到 android/app/src/main/java/com/gclass/wpatch/
   2. 复制玻璃布局 / 底图 / 颜色 / 文案 / 快捷方式资源
-  3. 清单：把官方两个组件 receiver 换成 com.gclass.wpatch.SmallProvider / BigProvider，
+  3. 清单：把 Application 换成 com.gclass.wpatch.WidgetApplication，
+     把官方两个组件 receiver 换成 com.gclass.wpatch.SmallProvider / BigProvider，
      追加 RowService / TickReceiver / ModeReceiver / PinReceiver / PinActivity，
      MainActivity 挂 android.app.shortcuts，并关闭 Impeller（部分机型上启动闪退的兜底）
   4. MainActivity 的一键添加改用新 provider 类，删除旧的 Kotlin provider（其布局已被玻璃版覆盖）
@@ -122,6 +123,10 @@ def main() -> int:
     # 3. 清单
     man = APPM / "AndroidManifest.xml"
     s = man.read_text()
+    # 捕获系统的 uiMode 变化，深浅色自动切换后立即重建组件，不用等用户点按钮
+    s = replace_or_fail(s, 'android:name="${applicationName}"',
+                        'android:name="com.gclass.wpatch.WidgetApplication"',
+                        "application class")
     s = replace_or_fail(s, 'android:name=".NextClassWidgetProvider"',
                         'android:name="com.gclass.wpatch.SmallProvider"',
                         "NextClassWidgetProvider receiver")

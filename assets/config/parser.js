@@ -1082,23 +1082,82 @@
     }
   }
 
+  function fireMenuDomClick(el) {
+    if (!el) return false;
+    try {
+      const doc = el.ownerDocument || document;
+      const win = doc.defaultView || window;
+      const evOpts = { bubbles: true, cancelable: true, view: win };
+      try { el.dispatchEvent(new win.MouseEvent('mousedown', evOpts)); } catch (_) {}
+      try { el.dispatchEvent(new win.MouseEvent('mouseup', evOpts)); } catch (_) {}
+      if (typeof el.click === 'function') el.click();
+      else el.dispatchEvent(new win.MouseEvent('click', evOpts));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function pickMenuClickTarget(el) {
+    if (!el) return null;
+    try {
+      if (el.matches && el.matches('a, button')) return el;
+      const inner = el.querySelector && el.querySelector('a, button');
+      if (inner) return inner;
+    } catch (_) {}
+    return el;
+  }
+
   function clickTeachingArrangementMenu(rootDoc) {
     try {
-      const menuItem =
-        rootDoc.querySelector('#accordion li.menu-item[data-code="S203"]') ||
-        rootDoc.querySelector('li.menu-item[title="教学安排"]');
-      if (menuItem) {
-        menuItem.click();
-        return true;
+      const docs = collectAccessibleDocuments(rootDoc, 2);
+      const uniqueDocs = docs.length ? docs : [rootDoc];
+
+      // 1) 精准命中教务 S203 菜单 / 个人课表入口。优先点内部 <a>/<button>，
+      //    否则部分青果页面点外层 <li> 只会触发父菜单展开，不会真正跳转。
+      for (const doc of uniqueDocs) {
+        if (!doc || !doc.querySelector) continue;
+        const direct =
+          doc.querySelector('#accordion li.menu-item[data-code="S203"]') ||
+          doc.querySelector('li.menu-item[data-code="S203"]') ||
+          doc.querySelector('li[data-code="S203"]') ||
+          doc.querySelector('[data-code="S203"]') ||
+          doc.querySelector('li.menu-item[title="个人课表"]') ||
+          doc.querySelector('a[title="个人课表"]') ||
+          doc.querySelector('li.menu-item[title="教学安排"]');
+        if (direct && fireMenuDomClick(pickMenuClickTarget(direct))) return true;
       }
-      // Fallback: match by visible text
-      const items = Array.from(rootDoc.querySelectorAll('li.menu-item, li, a'));
-      const byText = items.find((el) =>
-        (el.textContent || '').replace(/\s+/g, '').includes('教学安排')
-      );
-      if (byText) {
-        byText.click();
-        return true;
+
+      // 2) onclick / href 中带 S203 或 xkjg.wdkb 的入口
+      for (const doc of uniqueDocs) {
+        if (!doc || !doc.querySelector) continue;
+        const coded =
+          doc.querySelector('[onclick*="S203"], [onclick*="xkjg.wdkb"]') ||
+          doc.querySelector('[href*="xkjg.wdkb"]');
+        if (coded && fireMenuDomClick(pickMenuClickTarget(coded))) return true;
+      }
+
+      // 3) 按可见文案查找：优先「个人课表」，找不到再点「教学安排」父菜单展开
+      for (const doc of uniqueDocs) {
+        if (!doc || !doc.querySelectorAll) continue;
+        const items = Array.from(doc.querySelectorAll('li.menu-item, li, a, button'));
+        const cleanText = (el) =>
+          String((el && el.textContent) || '').replace(/\s+/g, '').trim();
+        let target = items.find((el) => cleanText(el) === '个人课表');
+        if (!target) {
+          target = items.find((el) => {
+            const t = cleanText(el);
+            return t.includes('个人课表') && t.length <= 12;
+          });
+        }
+        if (!target) target = items.find((el) => cleanText(el) === '教学安排');
+        if (!target) {
+          target = items.find((el) => {
+            const t = cleanText(el);
+            return t.includes('教学安排') && t.length <= 16;
+          });
+        }
+        if (target && fireMenuDomClick(pickMenuClickTarget(target))) return true;
       }
     } catch (_) {
       // Ignore click errors while DOM is settling
@@ -1111,6 +1170,14 @@
     const prefix = (urls && urls.pcOriginPrefix) || '';
     return prefix
       ? `${prefix.replace(/\/+$/, '')}/student/ksap.ksapb.html?menucode=S20403&bqflag=1`
+      : '';
+  }
+
+  function getTimetableFallbackUrl(urls) {
+    if (urls && urls.pcTimetableUrl) return urls.pcTimetableUrl;
+    const prefix = (urls && urls.pcOriginPrefix) || '';
+    return prefix
+      ? `${prefix.replace(/\/+$/, '')}/student/xkjg.wdkb.jsp?menucode=S20301`
       : '';
   }
 
@@ -2132,6 +2199,18 @@
         }
       }
 
+      if (nested.frame1Doc) {
+        if (!window.__GDBTU_REPORT_SINCE__) window.__GDBTU_REPORT_SINCE__ = Date.now();
+        if (
+          Date.now() - window.__GDBTU_REPORT_SINCE__ > 9000 &&
+          getTimetableFallbackUrl(urls) &&
+          !window.__GDBTU_KB_DIRECT_NAV__
+        ) {
+          window.__GDBTU_KB_DIRECT_NAV__ = true;
+          return { stage: 'NAVIGATE', url: getTimetableFallbackUrl(urls) };
+        }
+      }
+
       // If we haven't clicked S203 yet, first capture calendar from homepage.jsp
       if (!window.__GDBTU_CLICKED_S203__) {
         window.__GDBTU_HOME_TICKS__ = (window.__GDBTU_HOME_TICKS__ || 0) + 1;
@@ -2143,6 +2222,9 @@
           const clicked = clickTeachingArrangementMenu(document);
           if (clicked) {
             window.__GDBTU_CLICKED_S203__ = true;
+            window.__GDBTU_KB_CLICK_AT__ = Date.now();
+            window.__GDBTU_KB_CLICK_TRIES__ = (window.__GDBTU_KB_CLICK_TRIES__ || 0) + 1;
+            window.__GDBTU_CLICKED_KB__ = false;
           }
           if (hasCalendar && clicked) {
             return {
@@ -2156,24 +2238,53 @@
         return {
           stage: 'WAITING_HOMEPAGE',
           href,
-          fallbackUrl: '',
+          fallbackUrl: getTimetableFallbackUrl(urls),
         };
       }
 
       // Already clicked S203 -> wait for #frmDesk -> #frame_1 -> #frmReport to render
       // Also ensure 个人课表 tab is active if #frmDesk loaded but #frame_1 hasn't
+      let hasFrame1 = false;
       try {
         const frmDesk = document.getElementById('frmDesk');
         const deskDoc = frmDesk && frmDesk.contentDocument;
-        if (deskDoc && !deskDoc.getElementById('frame_1') && !window.__GDBTU_CLICKED_KB__) {
-          const kbLink = deskDoc.querySelector('a[title="个人课表"], a[href="#content_1"]');
+        hasFrame1 = !!(deskDoc && deskDoc.getElementById('frame_1'));
+        if (deskDoc && !hasFrame1 && !window.__GDBTU_CLICKED_KB__) {
+          const kbLink =
+            deskDoc.querySelector('a[title="个人课表"], a[href="#content_1"]') ||
+            Array.from(deskDoc.querySelectorAll('a, button, li')).find((el) => {
+              const t = String((el && el.textContent) || '').replace(/\s+/g, '').trim();
+              return t.includes('个人课表') && t.length <= 12;
+            });
           if (kbLink) {
-            kbLink.click();
+            fireMenuDomClick(pickMenuClickTarget(kbLink));
             window.__GDBTU_CLICKED_KB__ = true;
           }
         }
       } catch (_) {
         // Frame still loading
+      }
+
+      // 点了 S203 但个人课表页始终没加载出来：先重置重试一次，再自动直跳
+      // 个人课表页，避免一直停在教务首页/“正在后台解析整学期课表”。
+      const clickAt = window.__GDBTU_KB_CLICK_AT__ || 0;
+      if (!hasFrame1 && clickAt && Date.now() - clickAt > 3500) {
+        const tries = window.__GDBTU_KB_CLICK_TRIES__ || 1;
+        if (
+          tries >= 2 &&
+          getTimetableFallbackUrl(urls) &&
+          !window.__GDBTU_KB_DIRECT_NAV__
+        ) {
+          window.__GDBTU_KB_DIRECT_NAV__ = true;
+          return { stage: 'NAVIGATE', url: getTimetableFallbackUrl(urls) };
+        }
+        window.__GDBTU_CLICKED_S203__ = false;
+        window.__GDBTU_CLICKED_KB__ = false;
+        return {
+          stage: 'WAITING_HOMEPAGE',
+          href,
+          fallbackUrl: getTimetableFallbackUrl(urls),
+        };
       }
       return { stage: 'WAITING_REPORT', href };
     }
@@ -2250,7 +2361,7 @@
   }
 
   const api = {
-    version: '2026.12.21.1',
+    version: '2026.12.21.2',
     expandWeeks,
     parseCourseBlockHtml,
     parseKingoReportDocument,

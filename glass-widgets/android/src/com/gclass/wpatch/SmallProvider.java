@@ -16,6 +16,7 @@ public class SmallProvider extends AppWidgetProvider {
     public void onUpdate(Context c, AppWidgetManager mgr, int[] ids) {
         try {
             W.rollover(c);
+            W.noteUiMode(c, W.uiMode(c));
         } catch (Throwable ignored) {
         }
         for (int id : ids) {

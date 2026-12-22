@@ -20,15 +20,17 @@ public class BigProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager mgr, int[] ids) {
+        boolean uiModeChanged = false;
         try {
             W.rollover(c);
+            uiModeChanged = W.noteUiMode(c, W.uiMode(c));
         } catch (Throwable ignored) {
         }
         for (int id : ids) {
             try {
                 // 切页动画窗口内不发全量静止帧掐断动画：
                 // 数据由 1 秒后补刷和下一分钟心跳补上。
-                if (inAnim()) {
+                if (inAnim() && !uiModeChanged) {
                     Tick.scheduleCatchup(c);
                     continue;
                 }
@@ -37,7 +39,11 @@ public class BigProvider extends AppWidgetProvider {
                     mgr.updateAppWidget(id, v);
                     markDelivered(c, id, layoutNameFor(c, false));
                 }
-                notifyLists(c, mgr, id);
+                if (uiModeChanged) {
+                    notifyBoth(c, mgr, id);
+                } else {
+                    notifyLists(c, mgr, id);
+                }
             } catch (Throwable ignored) {
             }
         }

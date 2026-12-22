@@ -1,5 +1,8 @@
 <!-- 需要并入 AndroidManifest.xml 的条目（<application> 内） -->
 
+<!-- 0. Application 换成 WidgetApplication，用来捕获深浅色 uiMode 变化 -->
+<!-- <application android:name="com.gclass.wpatch.WidgetApplication" ...> -->
+
 <!-- 1. 主页 Activity 内追加，挂出长按快捷方式 -->
 <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
 
