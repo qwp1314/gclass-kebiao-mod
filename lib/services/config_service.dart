@@ -2,15 +2,17 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../core/contracts/config_port.dart';
 import '../models/app_config.dart';
 
-class ConfigService {
+class ConfigService implements ConfigPort {
   static const String remoteConfigUrl = 'https://arousx.fun/kebiao/config.json';
   static const String _cachedConfigKey = 'remote_config_json_v1';
   static const String _cachedParserKey = 'remote_parser_js_v1';
 
   /// Loads cached remote config if available, otherwise bundled asset config.
   /// Always succeeds offline in milliseconds.
+  @override
   Future<AppRemoteConfig> loadInitialConfig() async {
     final prefs = await SharedPreferences.getInstance();
     final cached = prefs.getString(_cachedConfigKey);
@@ -32,6 +34,7 @@ class ConfigService {
   /// Always uses the parser bundled with this APK.
   /// The original app cached parser.js from arousx.fun in SharedPreferences;
   /// that stale cache would silently shadow every parser fix shipped in the APK.
+  @override
   Future<String> loadParserScript() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -42,6 +45,7 @@ class ConfigService {
 
   /// Silently checks https://arousx.fun/kebiao/config.json.
   /// Never uploads any student data. Returns updated config if successful.
+  @override
   Future<AppRemoteConfig?> refreshRemoteConfig() async {
     try {
       final res = await http

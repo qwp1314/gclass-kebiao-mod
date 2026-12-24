@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../services/native_bridge.dart';
+import '../../application/app_scope.dart';
 import '../widgets/aurora_background.dart';
 
 class CreatorScreen extends StatelessWidget {
@@ -14,8 +14,9 @@ class CreatorScreen extends StatelessWidget {
   static const String _siteUrl = 'https://arousx.fun';
   static const String _githubUrl = 'https://github.com/ArousX';
 
-  Future<void> _openOrCopy(BuildContext context, String url, String label) async {
-    final opened = await NativeBridge.openExternalUrl(url);
+  Future<void> _openOrCopy(
+      BuildContext context, String url, String label) async {
+    final opened = await AppScope.of(context).platform.openExternalUrl(url);
     if (!opened && context.mounted) {
       await Clipboard.setData(ClipboardData(text: url));
       if (context.mounted) {
@@ -101,7 +102,8 @@ class CreatorScreen extends StatelessWidget {
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF3B82F6).withValues(alpha: 0.28),
+                            color:
+                                const Color(0xFF3B82F6).withValues(alpha: 0.28),
                             blurRadius: 20,
                             offset: const Offset(0, 8),
                           ),
@@ -144,9 +146,8 @@ class CreatorScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: isDark
-                              ? const Color(0xFFBFDBFE)
-                              : scheme.primary,
+                          color:
+                              isDark ? const Color(0xFFBFDBFE) : scheme.primary,
                         ),
                       ),
                     ),
@@ -214,7 +215,8 @@ class CreatorScreen extends StatelessWidget {
                         onPressed: () =>
                             _copyOnly(context, _githubUrl, 'GitHub 链接'),
                       ),
-                      onTap: () => _openOrCopy(context, _githubUrl, 'GitHub 主页'),
+                      onTap: () =>
+                          _openOrCopy(context, _githubUrl, 'GitHub 主页'),
                     ),
                   ],
                 ),

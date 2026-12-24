@@ -141,7 +141,8 @@ class CourseItem {
       startPeriod: startPeriod,
       endPeriod: endPeriod,
       weeks: weeks,
-      weeksText: (json['weeksText'] as String? ?? formatWeeksLabel(weeks)).trim(),
+      weeksText:
+          (json['weeksText'] as String? ?? formatWeeksLabel(weeks)).trim(),
       location: (json['location'] as String? ?? '').trim(),
       courseCode: (json['courseCode'] as String? ?? '').trim(),
       credits: (json['credits'] as String? ?? '').trim(),

@@ -3,50 +3,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../core/types/update_types.dart';
 import 'native_bridge.dart';
 
-class ReleaseInfo {
-  final String appName;
-  final String version;
-  final int versionCode;
-  final String buildDate;
-  final String apkUrl;
-  final String downloadFilename;
-  final List<String> notes;
-  final int? apkSizeBytes;
-
-  const ReleaseInfo({
-    required this.appName,
-    required this.version,
-    required this.versionCode,
-    required this.buildDate,
-    required this.apkUrl,
-    required this.downloadFilename,
-    required this.notes,
-    this.apkSizeBytes,
-  });
-
-  String get sizeLabel {
-    final b = apkSizeBytes;
-    if (b == null || b <= 0) return 'Android 安装包';
-    final mb = b / (1024 * 1024);
-    return mb >= 1 ? '${mb.toStringAsFixed(1)} MB' : '${(b / 1024).round()} KB';
-  }
-}
-
-class UpdateCheckResult {
-  final LocalAppInfo localInfo;
-  final ReleaseInfo? remote;
-  final bool hasUpdate;
-  final String? error;
-
-  const UpdateCheckResult({
-    required this.localInfo,
-    this.remote,
-    required this.hasUpdate,
-    this.error,
-  });
-}
+export '../core/types/update_types.dart';
 
 class UpdateService {
   /// 更新来源：用户自己的 GitHub 仓库 Releases（tag 形如 v1.0.3+5）。
@@ -116,7 +76,8 @@ class UpdateService {
     }
 
     for (final prefix in _apiPrefixes) {
-      final url = '$prefix$_apiLatest?t=${DateTime.now().millisecondsSinceEpoch}';
+      final url =
+          '$prefix$_apiLatest?t=${DateTime.now().millisecondsSinceEpoch}';
       final client = http.Client();
       clients.add(client);
       client
@@ -126,14 +87,15 @@ class UpdateService {
           })
           .timeout(const Duration(seconds: 7))
           .then((resp) {
-        if (resp.statusCode == 200 && !completer.isCompleted) {
-          completer.complete(resp);
-        } else {
-          settleError(StateError('HTTP ${resp.statusCode}'));
-        }
-      }).catchError((Object e) {
-        settleError(e);
-      });
+            if (resp.statusCode == 200 && !completer.isCompleted) {
+              completer.complete(resp);
+            } else {
+              settleError(StateError('HTTP ${resp.statusCode}'));
+            }
+          })
+          .catchError((Object e) {
+            settleError(e);
+          });
     }
 
     try {
@@ -166,7 +128,8 @@ class UpdateService {
         );
       }
 
-      final map = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+      final map =
+          jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
       final parsed = _parseTag((map['tag_name'] as String?) ?? '');
       final version = parsed.$1.isEmpty
           ? ((map['name'] as String?)?.trim() ?? '1.0.0')
@@ -272,7 +235,8 @@ class UpdateService {
     if (!await updatesDir.exists()) {
       await updatesDir.create(recursive: true);
     }
-    final outFile = File('${updatesDir.path}/gclass_v${release.versionCode}.apk');
+    final outFile =
+        File('${updatesDir.path}/gclass_v${release.versionCode}.apk');
 
     // 先测速：给每条通道一次机会，拿到响应就算通，耗时短的排前面
     final ranked = await _rankMirrors(release.apkUrl);

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/app_config.dart';
+import 'wheel_time_picker.dart';
 
 class BellScheduleEditResult {
   final List<BellPeriod>? customSchedule; // null => reset to campus default
@@ -74,16 +75,10 @@ class _BellScheduleEditorSheetState extends State<_BellScheduleEditorSheet> {
   Future<void> _pickTime(int index, {required bool isStart}) async {
     final item = _draft[index];
     final initial = _parseTime(isStart ? item.start : item.end);
-    final picked = await showTimePicker(
-      context: context,
+    final picked = await showWheelTimePicker(
+      context,
       initialTime: initial,
-      helpText: '${item.section} ${item.label} · ${isStart ? "上课时间" : "下课时间"}',
-      builder: (ctx, child) {
-        return MediaQuery(
-          data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
-          child: child!,
-        );
-      },
+      title: isStart ? '上课时间' : '下课时间',
     );
     if (picked == null || !mounted) return;
 
@@ -230,54 +225,55 @@ class _BellScheduleEditorSheetState extends State<_BellScheduleEditorSheet> {
                       behavior: HitTestBehavior.opaque,
                       onLongPress: () => _deletePeriod(idx),
                       child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 14,
-                            backgroundColor:
-                                scheme.primary.withValues(alpha: 0.14),
-                            child: Text(
-                              '${b.period}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: scheme.primary,
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 14,
+                              backgroundColor:
+                                  scheme.primary.withValues(alpha: 0.14),
+                              child: Text(
+                                '${b.period}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: scheme.primary,
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              '${b.section} ${b.label}',
-                              style: const TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w600,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                '${b.section} ${b.label}',
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
-                          _timePill(
-                            context,
-                            b.start,
-                            () => _pickTime(idx, isStart: true),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: Text(
-                              '-',
-                              style: TextStyle(
-                                color: scheme.onSurfaceVariant,
-                                fontWeight: FontWeight.w700,
+                            _timePill(
+                              context,
+                              b.start,
+                              () => _pickTime(idx, isStart: true),
+                            ),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 6),
+                              child: Text(
+                                '-',
+                                style: TextStyle(
+                                  color: scheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
-                          _timePill(
-                            context,
-                            b.end,
-                            () => _pickTime(idx, isStart: false),
-                          ),
-                        ],
-                      ),
+                            _timePill(
+                              context,
+                              b.end,
+                              () => _pickTime(idx, isStart: false),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },

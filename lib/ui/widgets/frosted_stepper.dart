@@ -80,9 +80,8 @@ class _FrostedStepperState extends State<FrostedStepper> {
     final total = widget.steps.length;
     final isLast = _currentStep == total;
 
-    final frameColor = isDark
-        ? const Color(0xF5161B26)
-        : const Color(0xFAF7F8FC);
+    final frameColor =
+        isDark ? const Color(0xF5161B26) : const Color(0xFAF7F8FC);
     final frameBorder = isDark
         ? Colors.white.withValues(alpha: 0.14)
         : const Color(0xFF18181B).withValues(alpha: 0.10);
@@ -100,10 +99,10 @@ class _FrostedStepperState extends State<FrostedStepper> {
         ? Colors.white.withValues(alpha: 0.22)
         : const Color(0xFF18181B).withValues(alpha: 0.16);
     final solid = widget.accentColor ?? ink;
-    final solidInk = ThemeData.estimateBrightnessForColor(solid) ==
-            Brightness.light
-        ? const Color(0xFF18181B)
-        : Colors.white;
+    final solidInk =
+        ThemeData.estimateBrightnessForColor(solid) == Brightness.light
+            ? const Color(0xFF18181B)
+            : Colors.white;
 
     final wellRadius = (widget.radius - 8).clamp(6.0, 20.0);
     final tileRadius = (wellRadius - 4).clamp(4.0, 16.0);
@@ -124,314 +123,306 @@ class _FrostedStepperState extends State<FrostedStepper> {
         ],
       ),
       child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Top indicator track with sliding glider tile
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: wellColor,
-                  borderRadius: BorderRadius.circular(wellRadius),
-                ),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final totalW = constraints.maxWidth;
-                    const gap = 4.0;
-                    final segW =
-                        (totalW - gap * (total - 1)) / total;
-                    final gliderLeft = (_currentStep - 1) * (segW + gap);
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top indicator track with sliding glider tile
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: wellColor,
+              borderRadius: BorderRadius.circular(wellRadius),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final totalW = constraints.maxWidth;
+                const gap = 4.0;
+                final segW = (totalW - gap * (total - 1)) / total;
+                final gliderLeft = (_currentStep - 1) * (segW + gap);
 
-                    return SizedBox(
-                      height: 40,
-                      child: Stack(
-                        children: [
-                          // Animated spring glider tile
-                          AnimatedPositioned(
-                            duration: reduce
-                                ? Duration.zero
-                                : const Duration(milliseconds: 420),
-                            curve: Curves.easeOutBack,
-                            left: gliderLeft,
-                            top: 0,
-                            width: segW,
-                            height: 40,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [tileTop, tileBottom],
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                ),
-                                borderRadius:
-                                    BorderRadius.circular(tileRadius),
-                                border: Border.all(
-                                  color: isDark
-                                      ? Colors.white.withValues(alpha: 0.10)
-                                      : Colors.black.withValues(alpha: 0.06),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black
-                                        .withValues(alpha: isDark ? 0.4 : 0.12),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
-                              ),
+                return SizedBox(
+                  height: 40,
+                  child: Stack(
+                    children: [
+                      // Animated spring glider tile
+                      AnimatedPositioned(
+                        duration: reduce
+                            ? Duration.zero
+                            : const Duration(milliseconds: 420),
+                        curve: Curves.easeOutBack,
+                        left: gliderLeft,
+                        top: 0,
+                        width: segW,
+                        height: 40,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [tileTop, tileBottom],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
                             ),
+                            borderRadius: BorderRadius.circular(tileRadius),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.10)
+                                  : Colors.black.withValues(alpha: 0.06),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black
+                                    .withValues(alpha: isDark ? 0.4 : 0.12),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
                           ),
-                          // Step indicator buttons
-                          Row(
-                            children: List.generate(total, (i) {
-                              final stepNum = i + 1;
-                              final isComplete = stepNum < _currentStep;
-                              final isActive = stepNum == _currentStep;
-                              final data = widget.steps[i];
-                              final showTitle = totalW > 300;
+                        ),
+                      ),
+                      // Step indicator buttons
+                      Row(
+                        children: List.generate(total, (i) {
+                          final stepNum = i + 1;
+                          final isComplete = stepNum < _currentStep;
+                          final isActive = stepNum == _currentStep;
+                          final data = widget.steps[i];
+                          final showTitle = totalW > 300;
 
-                              return Expanded(
-                                child: Padding(
-                                  padding: EdgeInsets.only(
-                                    right: i == total - 1 ? 0 : gap,
-                                  ),
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => _goTo(stepNum),
-                                    child: Center(
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          AnimatedContainer(
-                                            duration: const Duration(
-                                              milliseconds: 220,
-                                            ),
-                                            width: 22,
-                                            height: 22,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: isComplete
-                                                  ? solid
-                                                  : Colors.transparent,
-                                              border: isComplete
-                                                  ? null
-                                                  : Border.all(
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                right: i == total - 1 ? 0 : gap,
+                              ),
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _goTo(stepNum),
+                                child: Center(
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        width: 22,
+                                        height: 22,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: isComplete
+                                              ? solid
+                                              : Colors.transparent,
+                                          border: isComplete
+                                              ? null
+                                              : Border.all(
+                                                  color: isActive ? ink : faint,
+                                                  width: isActive ? 1.5 : 1.0,
+                                                ),
+                                        ),
+                                        child: Center(
+                                          child: isComplete
+                                              ? Icon(
+                                                  Icons.check_rounded,
+                                                  size: 14,
+                                                  color: solidInk,
+                                                )
+                                              : data.icon != null
+                                                  ? Icon(
+                                                      data.icon,
+                                                      size: 12.5,
                                                       color: isActive
                                                           ? ink
-                                                          : faint,
-                                                      width:
-                                                          isActive ? 1.5 : 1.0,
-                                                    ),
-                                            ),
-                                            child: Center(
-                                              child: isComplete
-                                                  ? Icon(
-                                                      Icons.check_rounded,
-                                                      size: 14,
-                                                      color: solidInk,
+                                                          : muted,
                                                     )
-                                                  : data.icon != null
-                                                      ? Icon(
-                                                          data.icon,
-                                                          size: 12.5,
-                                                          color: isActive
-                                                              ? ink
-                                                              : muted,
-                                                        )
-                                                      : Text(
-                                                          '$stepNum',
-                                                          style: TextStyle(
-                                                            fontSize: 11.5,
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            color: isActive
-                                                                ? ink
-                                                                : muted,
-                                                          ),
-                                                        ),
+                                                  : Text(
+                                                      '$stepNum',
+                                                      style: TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: isActive
+                                                            ? ink
+                                                            : muted,
+                                                      ),
+                                                    ),
+                                        ),
+                                      ),
+                                      if (showTitle) ...[
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            data.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: (isActive || isComplete)
+                                                  ? ink
+                                                  : muted,
                                             ),
                                           ),
-                                          if (showTitle) ...[
-                                            const SizedBox(width: 6),
-                                            Flexible(
-                                              child: Text(
-                                                data.title,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color:
-                                                      (isActive || isComplete)
-                                                          ? ink
-                                                          : muted,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
-                                ),
-                              );
-                            }),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              // Smooth height-morphing + directional slide body
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 22, 14, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    AnimatedSize(
-                      duration: reduce
-                          ? Duration.zero
-                          : const Duration(milliseconds: 360),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
-                      child: ClipRect(
-                        child: AnimatedSwitcher(
-                          duration: reduce
-                              ? Duration.zero
-                              : const Duration(milliseconds: 300),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, anim) {
-                            final isIncoming =
-                                child.key == ValueKey(_currentStep);
-                            final dx = isIncoming
-                                ? _direction * 0.14
-                                : -_direction * 0.14;
-                            return FadeTransition(
-                              opacity: anim,
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: Offset(dx, 0),
-                                  end: Offset.zero,
-                                ).animate(anim),
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: KeyedSubtree(
-                            key: ValueKey(_currentStep),
-                            child: widget.steps[_currentStep - 1].child,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-
-                    // Footer: Back & Next / Complete
-                    Row(
-                      children: [
-                        AnimatedOpacity(
-                          opacity: _currentStep > 1 ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 180),
-                          child: IgnorePointer(
-                            ignoring: _currentStep <= 1,
-                            child: GestureDetector(
-                              onTap: () => _goTo(_currentStep - 1),
-                              child: Container(
-                                height: 38,
-                                padding: const EdgeInsets.only(
-                                  left: 10,
-                                  right: 14,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [tileTop, tileBottom],
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                  ),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? Colors.white.withValues(alpha: 0.09)
-                                        : Colors.black.withValues(alpha: 0.08),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.chevron_left_rounded,
-                                      size: 18,
-                                      color: ink,
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      widget.backButtonText,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: ink,
-                                      ),
-                                    ),
-                                  ],
                                 ),
                               ),
                             ),
+                          );
+                        }),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+
+          // Smooth height-morphing + directional slide body
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 22, 14, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AnimatedSize(
+                  duration: reduce
+                      ? Duration.zero
+                      : const Duration(milliseconds: 360),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: ClipRect(
+                    child: AnimatedSwitcher(
+                      duration: reduce
+                          ? Duration.zero
+                          : const Duration(milliseconds: 300),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) {
+                        final isIncoming = child.key == ValueKey(_currentStep);
+                        final dx =
+                            isIncoming ? _direction * 0.14 : -_direction * 0.14;
+                        return FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: Offset(dx, 0),
+                              end: Offset.zero,
+                            ).animate(anim),
+                            child: child,
                           ),
-                        ),
-                        const Spacer(),
-                        GestureDetector(
-                          onTap: () => _goTo(_currentStep + 1),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
+                        );
+                      },
+                      child: KeyedSubtree(
+                        key: ValueKey(_currentStep),
+                        child: widget.steps[_currentStep - 1].child,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+
+                // Footer: Back & Next / Complete
+                Row(
+                  children: [
+                    AnimatedOpacity(
+                      opacity: _currentStep > 1 ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 180),
+                      child: IgnorePointer(
+                        ignoring: _currentStep <= 1,
+                        child: GestureDetector(
+                          onTap: () => _goTo(_currentStep - 1),
+                          child: Container(
                             height: 38,
-                            padding: const EdgeInsets.only(left: 15, right: 11),
+                            padding: const EdgeInsets.only(
+                              left: 10,
+                              right: 14,
+                            ),
                             decoration: BoxDecoration(
-                              color: solid,
+                              gradient: LinearGradient(
+                                colors: [tileTop, tileBottom],
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                              ),
                               borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: solid.withValues(alpha: 0.3),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
+                              border: Border.all(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.09)
+                                    : Colors.black.withValues(alpha: 0.08),
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                Icon(
+                                  Icons.chevron_left_rounded,
+                                  size: 18,
+                                  color: ink,
+                                ),
+                                const SizedBox(width: 2),
                                 Text(
-                                  isLast
-                                      ? widget.completeButtonText
-                                      : widget.nextButtonText,
+                                  widget.backButtonText,
                                   style: TextStyle(
                                     fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: solidInk,
+                                    fontWeight: FontWeight.w600,
+                                    color: ink,
                                   ),
-                                ),
-                                const SizedBox(width: 4),
-                                Icon(
-                                  isLast
-                                      ? Icons.check_rounded
-                                      : Icons.chevron_right_rounded,
-                                  size: 18,
-                                  color: solidInk,
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      ],
+                      ),
+                    ),
+                    const Spacer(),
+                    GestureDetector(
+                      onTap: () => _goTo(_currentStep + 1),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        height: 38,
+                        padding: const EdgeInsets.only(left: 15, right: 11),
+                        decoration: BoxDecoration(
+                          color: solid,
+                          borderRadius: BorderRadius.circular(12),
+                          boxShadow: [
+                            BoxShadow(
+                              color: solid.withValues(alpha: 0.3),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              isLast
+                                  ? widget.completeButtonText
+                                  : widget.nextButtonText,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                color: solidInk,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              isLast
+                                  ? Icons.check_rounded
+                                  : Icons.chevron_right_rounded,
+                              size: 18,
+                              color: solidInk,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        );
+        ],
+      ),
+    );
   }
 }

@@ -1,12 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../application/app_scope.dart';
+import '../../core/contracts/feedback_port.dart';
+import '../../core/contracts/platform_port.dart';
+import '../../core/contracts/update_port.dart';
+import '../../core/types/platform_results.dart';
+import '../../core/types/update_types.dart';
 import '../../models/app_config.dart';
 import '../../models/timetable_state.dart';
-import '../../services/feedback_service.dart';
-import '../../services/native_bridge.dart';
-import '../../services/notification_service.dart';
-import '../../services/update_service.dart';
 import '../widgets/bell_schedule_editor_sheet.dart';
 import '../widgets/feedback_sheet.dart';
 import '../widgets/rubber_segment.dart';
@@ -69,26 +71,41 @@ class _SettingsScreenState extends State<SettingsScreen>
   // 设置列表滚动控制器：驱动条目右进右出偏移。
   final ScrollController _scrollController = ScrollController();
   bool _syncingCalendar = false;
+  bool _servicesBound = false;
+  late FeedbackPort _feedback;
+  late PlatformPort _platform;
+  late UpdatePort _updates;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_servicesBound) return;
+    _servicesBound = true;
+    final services = AppScope.of(context);
+    _feedback = services.feedback;
+    _platform = services.platform;
+    _updates = services.updates;
     _loadAppInfo();
     _checkUpdateOnSettingsEntry();
     _checkFeedbackReplies();
   }
 
   Future<void> _checkFeedbackReplies() async {
-    final list = await FeedbackService.refreshReplies();
+    final list = await _feedback.refreshReplies();
     if (!mounted) return;
     setState(() {
-      _unreadFeedbackReplies = FeedbackService.countUnreadReplies(list);
+      _unreadFeedbackReplies = _feedback.countUnreadReplies(list);
     });
   }
 
   Future<void> _checkUpdateOnSettingsEntry() async {
-    final res = await UpdateService.checkForUpdate();
+    final res = await _updates.checkForUpdate();
     if (!mounted) return;
     setState(() {
       _appInfo = res.localInfo;
@@ -122,8 +139,8 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _loadAppInfo() async {
     final results = await Future.wait([
-      NativeBridge.getAppInfo(),
-      NativeBridge.getReminderDiagnostics(),
+      _platform.getAppInfo(),
+      _platform.getReminderDiagnostics(),
     ]);
     if (mounted) {
       setState(() {
@@ -163,7 +180,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         action: res.status == 'NO_PERMISSION'
             ? SnackBarAction(
                 label: '去授权',
-                onPressed: () => NativeBridge.openAppSettings(),
+                onPressed: () => _platform.openAppSettings(),
               )
             : null,
       ),
@@ -173,7 +190,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   Future<void> _checkAppUpdate() async {
     if (_checkingUpdate) return;
     setState(() => _checkingUpdate = true);
-    final res = await UpdateService.checkForUpdate();
+    final res = await _updates.checkForUpdate();
     if (!mounted) return;
     setState(() {
       _checkingUpdate = false;
@@ -264,9 +281,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                   child: OutlinedButton.icon(
                     onPressed: () {
                       Navigator.of(ctx).pop();
-                      NativeBridge.openAppSettings();
+                      _platform.openAppSettings();
                     },
-                    icon: const Icon(Icons.admin_panel_settings_outlined, size: 18),
+                    icon: const Icon(Icons.admin_panel_settings_outlined,
+                        size: 18),
                     label: const Text('打开应用权限设置（开启桌面快捷方式）'),
                   ),
                 ),
@@ -283,7 +301,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     String kind,
     String label,
   ) async {
-    final status = await NativeBridge.pinWidget(kind);
+    final status = await _platform.pinWidget(kind);
     if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
     if (!mounted) return;
     final msg = switch (status) {
@@ -299,7 +317,7 @@ class _SettingsScreenState extends State<SettingsScreen>
         duration: const Duration(seconds: 5),
         action: SnackBarAction(
           label: '去开权限',
-          onPressed: () => NativeBridge.openAppSettings(),
+          onPressed: () => _platform.openAppSettings(),
         ),
       ),
     );
@@ -389,7 +407,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   : const Color(0xFFF59E0B),
                             ),
                             onTap: () async {
-                              await NativeBridge.openNotificationChannelSettings(
+                              await _platform.openNotificationChannelSettings(
                                 diag.channelId,
                               );
                               await Future<void>.delayed(
@@ -416,7 +434,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   : null,
                             ),
                             onTap: () async {
-                              await NativeBridge.openBatterySettings();
+                              await _platform.openBatterySettings();
                               await Future<void>.delayed(
                                 const Duration(milliseconds: 500),
                               );
@@ -441,7 +459,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                                   : const Color(0xFFF59E0B),
                             ),
                             onTap: () async {
-                              await NativeBridge.openExactAlarmSettings();
+                              await _platform.openExactAlarmSettings();
                               await Future<void>.delayed(
                                 const Duration(milliseconds: 500),
                               );
@@ -558,384 +576,414 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          _StaggerIn(index: 0, child: _RowShift(scrollController: _scrollController, child: _sectionTitle(context, '课前提醒'))),
-          _StaggerIn(index: 0, child: Card(
-            child: Column(
-              children: _shiftRows([
-                SwitchListTile(
-                  title: const Text('托管到系统日历提醒（推荐）'),
-                  subtitle: Text(
-                    _syncingCalendar
-                        ? '正在写入专属「GClass」系统日历...'
-                        : '写入专属系统日历，杀后台/重启必弹横幅、响铃与震动，适配流体云/实况窗',
-                  ),
-                  value: data.calendarReminderEnabled,
-                  onChanged: _syncingCalendar ? null : _handleCalendarToggle,
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  title: const Text('开启 App 本地课前通知'),
-                  subtitle: const Text('由原生系统闹钟唤醒推送（含上课与考试提醒）'),
-                  value: data.reminderEnabled,
-                  onChanged: widget.onReminderToggled,
-                ),
-                if (data.reminderEnabled || data.calendarReminderEnabled)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          '提前提醒时长',
-                          style: TextStyle(fontSize: 12.5),
-                        ),
-                        const SizedBox(height: 8),
-                        RubberSegment<int>(
-                          expand: true,
-                          height: 36,
-                          fontSize: 12.5,
-                          radius: 10,
-                          inset: 3,
-                          items: const [
-                            RubberSegmentItem(value: 10, label: '10分'),
-                            RubberSegmentItem(value: 15, label: '15分'),
-                            RubberSegmentItem(value: 20, label: '20分'),
-                            RubberSegmentItem(value: 30, label: '30分'),
+          _StaggerIn(
+              index: 0,
+              child: _RowShift(
+                  scrollController: _scrollController,
+                  child: _sectionTitle(context, '课前提醒'))),
+          _StaggerIn(
+              index: 0,
+              child: Card(
+                child: Column(
+                  children: _shiftRows([
+                    SwitchListTile(
+                      title: const Text('托管到系统日历提醒（推荐）'),
+                      subtitle: Text(
+                        _syncingCalendar
+                            ? '正在写入专属「GClass」系统日历...'
+                            : '写入专属系统日历，杀后台/重启必弹横幅、响铃与震动，适配流体云/实况窗',
+                      ),
+                      value: data.calendarReminderEnabled,
+                      onChanged:
+                          _syncingCalendar ? null : _handleCalendarToggle,
+                    ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      title: const Text('开启 App 本地课前通知'),
+                      subtitle: const Text('由原生系统闹钟唤醒推送（含上课与考试提醒）'),
+                      value: data.reminderEnabled,
+                      onChanged: widget.onReminderToggled,
+                    ),
+                    if (data.reminderEnabled || data.calendarReminderEnabled)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '提前提醒时长',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                            const SizedBox(height: 8),
+                            RubberSegment<int>(
+                              expand: true,
+                              height: 36,
+                              fontSize: 12.5,
+                              radius: 10,
+                              inset: 3,
+                              items: const [
+                                RubberSegmentItem(value: 10, label: '10分'),
+                                RubberSegmentItem(value: 15, label: '15分'),
+                                RubberSegmentItem(value: 20, label: '20分'),
+                                RubberSegmentItem(value: 30, label: '30分'),
+                              ],
+                              value: data.reminderMinutesBefore,
+                              onChanged: widget.onReminderMinutesChanged,
+                            ),
                           ],
-                          value: data.reminderMinutesBefore,
-                          onChanged: widget.onReminderMinutesChanged,
                         ),
-                      ],
+                      ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.notifications_active_outlined),
+                      title: const Text('提醒体检与测试'),
+                      subtitle: const Text('实时检测系统日历、横幅铃声、电池白名单并测试弹窗'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => _showReminderKeepAliveSheet(context),
                     ),
-                  ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.notifications_active_outlined),
-                  title: const Text('提醒体检与测试'),
-                  subtitle: const Text('实时检测系统日历、横幅铃声、电池白名单并测试弹窗'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _showReminderKeepAliveSheet(context),
+                  ]),
                 ),
-              ]),
-            ),
-          )),
+              )),
           const SizedBox(height: 16),
-          _StaggerIn(index: 1, child: _RowShift(scrollController: _scrollController, child: _sectionTitle(context, '校历与显示'))),
-          _StaggerIn(index: 1, child: Card(
-            child: Column(
-              children: _shiftRows([
-                ListTile(
-                  leading: const Icon(Icons.calendar_month_outlined),
-                  title: const Text('当前学期'),
-                  subtitle: Text(data.semesterName),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.event_note_outlined),
-                  title: const Text('第 1 周周一日期'),
-                  subtitle: Text('${data.semesterStartMonday}（共 ${data.totalWeeks} 周）'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _pickStartMonday(context),
-                ),
-                const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+          _StaggerIn(
+              index: 1,
+              child: _RowShift(
+                  scrollController: _scrollController,
+                  child: _sectionTitle(context, '校历与显示'))),
+          _StaggerIn(
+              index: 1,
+              child: Card(
+                child: Column(
+                  children: _shiftRows([
+                    ListTile(
+                      leading: const Icon(Icons.calendar_month_outlined),
+                      title: const Text('当前学期'),
+                      subtitle: Text(data.semesterName),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.event_note_outlined),
+                      title: const Text('第 1 周周一日期'),
+                      subtitle: Text(
+                          '${data.semesterStartMonday}（共 ${data.totalWeeks} 周）'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => _pickStartMonday(context),
+                    ),
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.location_city_rounded, size: 19),
-                          const SizedBox(width: 8),
-                          const Text(
-                            '所属校区作息',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
+                          Row(
+                            children: [
+                              const Icon(Icons.location_city_rounded, size: 19),
+                              const SizedBox(width: 8),
+                              const Text(
+                                '所属校区作息',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                '${config.periodOf(1)?.start ?? "08:00"} 上午 · ${config.periodOf(5)?.start ?? "14:30"} 下午',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
-                          const Spacer(),
-                          Text(
-                            '${config.periodOf(1)?.start ?? "08:00"} 上午 · ${config.periodOf(5)?.start ?? "14:30"} 下午',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
+                          const SizedBox(height: 10),
+                          RubberSegment<String>(
+                            expand: true,
+                            height: 36,
+                            fontSize: 13,
+                            radius: 10,
+                            inset: 3,
+                            items: const [
+                              RubberSegmentItem(
+                                value: AppRemoteConfig.campusXinghu,
+                                label: '星湖校区（08:00）',
+                              ),
+                              RubberSegmentItem(
+                                value: AppRemoteConfig.campusDawang,
+                                label: '大旺校区（08:15）',
+                              ),
+                            ],
+                            value: data.campusId,
+                            onChanged: widget.onCampusChanged,
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 10),
-                      RubberSegment<String>(
-                        expand: true,
-                        height: 36,
-                        fontSize: 13,
-                        radius: 10,
-                        inset: 3,
-                        items: const [
-                          RubberSegmentItem(
-                            value: AppRemoteConfig.campusXinghu,
-                            label: '星湖校区（08:00）',
-                          ),
-                          RubberSegmentItem(
-                            value: AppRemoteConfig.campusDawang,
-                            label: '大旺校区（08:15）',
-                          ),
-                        ],
-                        value: data.campusId,
-                        onChanged: widget.onCampusChanged,
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.access_time_rounded),
-                  title: Row(
-                    children: [
-                      const Text('作息时间表与自定义'),
-                      if (data.hasCustomBellSchedule) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF3B82F6)
-                                .withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: const Text(
-                            '已自定义',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF60A5FA),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  subtitle: Text(
-                    '${AppRemoteConfig.campusDisplayName(data.campusId)} · '
-                    '第1节 ${config.periodOf(1)?.start ?? "08:00"} 起 · '
-                    '第10节 ${config.periodOf(10)?.end ?? "21:10"} 止（点击可逐节修改）',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _showBellScheduleSheet(context),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.widgets_outlined),
-                  title: const Text('一键添加桌面小组件'),
-                  subtitle: const Text('直接把「今日课表」或「下一节课」放到手机桌面'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _showPinWidgetSheet(context),
-                ),
-                const Divider(height: 1),
-                SwitchListTile(
-                  title: const Text('周课表显示非本周课程'),
-                  subtitle: const Text('在周网格中以淡灰色显示其他周次的课'),
-                  value: data.showNonCurrentWeekInGrid,
-                  onChanged: widget.onShowNonCurrentWeekChanged,
-                ),
-                if (data.exemptCourseNames.isNotEmpty) ...[
-                  const Divider(height: 1),
-                  ...data.exemptCourseNames.map(
-                    (courseName) => ListTile(
-                      leading: const Icon(Icons.hearing_disabled_rounded),
-                      title: Text('免听：$courseName'),
-                      subtitle: const Text('已全周隐藏且不提醒，点右侧可恢复'),
-                      trailing: TextButton(
-                        onPressed: () => widget.onUnexemptCourse(courseName),
-                        child: const Text('恢复'),
                       ),
                     ),
-                  ),
-                ],
-                if (hiddenCount > 0) ...[
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.restore_rounded),
-                    title: Text('恢复单次隐藏的课程（$hiddenCount 条）'),
-                    onTap: widget.onRestoreHiddenCourses,
-                  ),
-                ],
-              ]),
-            ),
-          )),
-          const SizedBox(height: 16),
-          _StaggerIn(index: 2, child: _RowShift(scrollController: _scrollController, child: _sectionTitle(context, '数据同步与远程规则'))),
-          _StaggerIn(index: 2, child: Card(
-            child: Column(
-              children: _shiftRows([
-                ListTile(
-                  leading: const Icon(Icons.sync_rounded),
-                  title: const Text('重新同步教务课表'),
-                  subtitle: Text('上次同步：$syncedLabel'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    widget.onResync();
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.cloud_done_outlined),
-                  title: const Text('检查校历与解析规则更新'),
-                  subtitle: Text(
-                    '当前规则版本：${config.configVersion} · 仅下发规则，不上传个人数据',
-                  ),
-                  onTap: widget.onCheckRemoteConfig,
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.auto_awesome_outlined),
-                  title: const Text('重看首次引导'),
-                  subtitle: const Text('预览 3 步磨砂引导页与课前提醒设置'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(context).pop();
-                    widget.onReplayOnboarding();
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: Icon(
-                    Icons.delete_outline_rounded,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  title: Text(
-                    '清空本机课表数据',
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
-                  ),
-                  onTap: () async {
-                    final ok = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('清空本机课表？'),
-                        content: const Text('将删除本机保存的所有同步课程与手动课程，之后可随时重新登录同步。'),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: const Text('取消'),
-                          ),
-                          FilledButton(
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            child: const Text('确认清空'),
-                          ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.access_time_rounded),
+                      title: Row(
+                        children: [
+                          const Text('作息时间表与自定义'),
+                          if (data.hasCustomBellSchedule) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF3B82F6)
+                                    .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: const Text(
+                                '已自定义',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF60A5FA),
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
-                    );
-                    if (ok == true) {
-                      widget.onClearData();
-                      if (context.mounted) Navigator.of(context).pop();
-                    }
-                  },
+                      subtitle: Text(
+                        '${AppRemoteConfig.campusDisplayName(data.campusId)} · '
+                        '第1节 ${config.periodOf(1)?.start ?? "08:00"} 起 · '
+                        '第10节 ${config.periodOf(10)?.end ?? "21:10"} 止（点击可逐节修改）',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => _showBellScheduleSheet(context),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.widgets_outlined),
+                      title: const Text('一键添加桌面小组件'),
+                      subtitle: const Text('直接把「今日课表」或「下一节课」放到手机桌面'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => _showPinWidgetSheet(context),
+                    ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      title: const Text('周课表显示非本周课程'),
+                      subtitle: const Text('在周网格中以淡灰色显示其他周次的课'),
+                      value: data.showNonCurrentWeekInGrid,
+                      onChanged: widget.onShowNonCurrentWeekChanged,
+                    ),
+                    if (data.exemptCourseNames.isNotEmpty) ...[
+                      const Divider(height: 1),
+                      ...data.exemptCourseNames.map(
+                        (courseName) => ListTile(
+                          leading: const Icon(Icons.hearing_disabled_rounded),
+                          title: Text('免听：$courseName'),
+                          subtitle: const Text('已全周隐藏且不提醒，点右侧可恢复'),
+                          trailing: TextButton(
+                            onPressed: () =>
+                                widget.onUnexemptCourse(courseName),
+                            child: const Text('恢复'),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (hiddenCount > 0) ...[
+                      const Divider(height: 1),
+                      ListTile(
+                        leading: const Icon(Icons.restore_rounded),
+                        title: Text('恢复单次隐藏的课程（$hiddenCount 条）'),
+                        onTap: widget.onRestoreHiddenCourses,
+                      ),
+                    ],
+                  ]),
                 ),
-              ]),
-            ),
-          )),
+              )),
           const SizedBox(height: 16),
-          _StaggerIn(index: 3, child: _RowShift(scrollController: _scrollController, child: _sectionTitle(context, '软件更新、反馈与关于'))),
-          _StaggerIn(index: 3, child: Card(
-            child: Column(
-              children: _shiftRows([
-                ListTile(
-                  leading: const Icon(Icons.system_update_rounded),
-                  title: Row(
-                    children: [
-                      const Text('检查软件更新'),
-                      if (_availableUpdate != null) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
+          _StaggerIn(
+              index: 2,
+              child: _RowShift(
+                  scrollController: _scrollController,
+                  child: _sectionTitle(context, '数据同步与远程规则'))),
+          _StaggerIn(
+              index: 2,
+              child: Card(
+                child: Column(
+                  children: _shiftRows([
+                    ListTile(
+                      leading: const Icon(Icons.sync_rounded),
+                      title: const Text('重新同步教务课表'),
+                      subtitle: Text('上次同步：$syncedLabel'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        widget.onResync();
+                      },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.cloud_done_outlined),
+                      title: const Text('检查校历与解析规则更新'),
+                      subtitle: Text(
+                        '当前规则版本：${config.configVersion} · 仅下发规则，不上传个人数据',
+                      ),
+                      onTap: widget.onCheckRemoteConfig,
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.auto_awesome_outlined),
+                      title: const Text('重看首次引导'),
+                      subtitle: const Text('预览 3 步磨砂引导页与课前提醒设置'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        widget.onReplayOnboarding();
+                      },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: Icon(
+                        Icons.delete_outline_rounded,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      title: Text(
+                        '清空本机课表数据',
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error),
+                      ),
+                      onTap: () async {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('清空本机课表？'),
+                            content:
+                                const Text('将删除本机保存的所有同步课程与手动课程，之后可随时重新登录同步。'),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.of(ctx).pop(false),
+                                child: const Text('取消'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.of(ctx).pop(true),
+                                child: const Text('确认清空'),
+                              ),
+                            ],
                           ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF22C55E).withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            '新版 v${_availableUpdate!.version}',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF22C55E),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  subtitle: Text(
-                    _availableUpdate != null
-                        ? '当前 v${_appInfo.versionName} · 点击立即更新至 v${_availableUpdate!.version}'
-                        : '当前版本 v${_appInfo.versionName} (${_appInfo.versionCode}) · 支持应用内直装新版',
-                  ),
-                  trailing: _checkingUpdate
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.chevron_right_rounded),
-                  onTap: _checkAppUpdate,
+                        );
+                        if (ok == true) {
+                          widget.onClearData();
+                          if (context.mounted) Navigator.of(context).pop();
+                        }
+                      },
+                    ),
+                  ]),
                 ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.feedback_outlined),
-                  title: Row(
-                    children: [
-                      const Text('意见反馈与 Bug 上报'),
-                      if (_unreadFeedbackReplies > 0) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF10B981)
-                                .withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            _unreadFeedbackReplies == 1
-                                ? '作者已回复'
-                                : '$_unreadFeedbackReplies 条新回复',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF10B981),
+              )),
+          const SizedBox(height: 16),
+          _StaggerIn(
+              index: 3,
+              child: _RowShift(
+                  scrollController: _scrollController,
+                  child: _sectionTitle(context, '软件更新、反馈与关于'))),
+          _StaggerIn(
+              index: 3,
+              child: Card(
+                child: Column(
+                  children: _shiftRows([
+                    ListTile(
+                      leading: const Icon(Icons.system_update_rounded),
+                      title: Row(
+                        children: [
+                          const Text('检查软件更新'),
+                          if (_availableUpdate != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF22C55E)
+                                    .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                '新版 v${_availableUpdate!.version}',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF22C55E),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  subtitle: Text(
-                    _unreadFeedbackReplies > 0
-                        ? '作者已回复你的反馈，点击进入「我的记录」查看'
-                        : '遇到闪退、适配问题或好点子？直接传给作者并接收回复',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () async {
-                    await showFeedbackSheet(
-                      context,
-                      configVersion: config.configVersion,
-                      openHistoryFirst: _unreadFeedbackReplies > 0,
-                    );
-                    await _checkFeedbackReplies();
-                  },
+                          ],
+                        ],
+                      ),
+                      subtitle: Text(
+                        _availableUpdate != null
+                            ? '当前 v${_appInfo.versionName} · 点击立即更新至 v${_availableUpdate!.version}'
+                            : '当前版本 v${_appInfo.versionName} (${_appInfo.versionCode}) · 支持应用内直装新版',
+                      ),
+                      trailing: _checkingUpdate
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.chevron_right_rounded),
+                      onTap: _checkAppUpdate,
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.feedback_outlined),
+                      title: Row(
+                        children: [
+                          const Text('意见反馈与 Bug 上报'),
+                          if (_unreadFeedbackReplies > 0) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981)
+                                    .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                _unreadFeedbackReplies == 1
+                                    ? '作者已回复'
+                                    : '$_unreadFeedbackReplies 条新回复',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF10B981),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      subtitle: Text(
+                        _unreadFeedbackReplies > 0
+                            ? '作者已回复你的反馈，点击进入「我的记录」查看'
+                            : '遇到闪退、适配问题或好点子？直接传给作者并接收回复',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () async {
+                        await showFeedbackSheet(
+                          context,
+                          configVersion: config.configVersion,
+                          openHistoryFirst: _unreadFeedbackReplies > 0,
+                        );
+                        await _checkFeedbackReplies();
+                      },
+                    ),
+                  ]),
                 ),
-              ]),
-            ),
-          )),
+              )),
         ],
       ),
     );

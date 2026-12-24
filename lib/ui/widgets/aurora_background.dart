@@ -38,25 +38,55 @@ class AuroraBackground extends StatefulWidget {
   /// accent colors so every Hero card drives a vivid 3-hue aurora (never flat monochrome).
   static const List<(Color, List<Color>)> _curatedPalettes = [
     // 0: Ocean Blue -> Emerald + Cobalt + Electric Violet
-    (Color(0xFF3B82F6), [Color(0xFF10B981), Color(0xFF3B82F6), Color(0xFFA855F7)]),
+    (
+      Color(0xFF3B82F6),
+      [Color(0xFF10B981), Color(0xFF3B82F6), Color(0xFFA855F7)]
+    ),
     // 1: Emerald Green -> Cyan + Emerald + Cobalt Blue
-    (Color(0xFF10B981), [Color(0xFF06B6D4), Color(0xFF10B981), Color(0xFF3B82F6)]),
+    (
+      Color(0xFF10B981),
+      [Color(0xFF06B6D4), Color(0xFF10B981), Color(0xFF3B82F6)]
+    ),
     // 2: Warm Amber -> Coral Rose + Amber Gold + Neon Magenta
-    (Color(0xFFF59E0B), [Color(0xFFF43F5E), Color(0xFFF59E0B), Color(0xFFEC4899)]),
+    (
+      Color(0xFFF59E0B),
+      [Color(0xFFF43F5E), Color(0xFFF59E0B), Color(0xFFEC4899)]
+    ),
     // 3: Soft Violet -> Cyber Cyan + Violet + Cherry Pink
-    (Color(0xFF8B5CF6), [Color(0xFF06B6D4), Color(0xFF8B5CF6), Color(0xFFEC4899)]),
+    (
+      Color(0xFF8B5CF6),
+      [Color(0xFF06B6D4), Color(0xFF8B5CF6), Color(0xFFEC4899)]
+    ),
     // 4: Coral Rose -> Sunset Orange + Coral Rose + Electric Purple
-    (Color(0xFFF43F5E), [Color(0xFFF97316), Color(0xFFF43F5E), Color(0xFFA855F7)]),
+    (
+      Color(0xFFF43F5E),
+      [Color(0xFFF97316), Color(0xFFF43F5E), Color(0xFFA855F7)]
+    ),
     // 5: Cyan Teal -> Aurora Green + Cyan Teal + Indigo Violet
-    (Color(0xFF06B6D4), [Color(0xFF10B981), Color(0xFF06B6D4), Color(0xFF6366F1)]),
+    (
+      Color(0xFF06B6D4),
+      [Color(0xFF10B981), Color(0xFF06B6D4), Color(0xFF6366F1)]
+    ),
     // 6: Lime Olive -> Sunlit Gold + Lime Green + Aqua Cyan
-    (Color(0xFF84CC16), [Color(0xFFFACC15), Color(0xFF84CC16), Color(0xFF06B6D4)]),
+    (
+      Color(0xFF84CC16),
+      [Color(0xFFFACC15), Color(0xFF84CC16), Color(0xFF06B6D4)]
+    ),
     // 7: Magenta Pink -> Royal Violet + Magenta Pink + Sunset Orange
-    (Color(0xFFEC4899), [Color(0xFF8B5CF6), Color(0xFFEC4899), Color(0xFFF97316)]),
+    (
+      Color(0xFFEC4899),
+      [Color(0xFF8B5CF6), Color(0xFFEC4899), Color(0xFFF97316)]
+    ),
     // 8: Warm Terracotta -> Amber Gold + Tangerine + Crimson Rose
-    (Color(0xFFF97316), [Color(0xFFFACC15), Color(0xFFF97316), Color(0xFFE11D48)]),
+    (
+      Color(0xFFF97316),
+      [Color(0xFFFACC15), Color(0xFFF97316), Color(0xFFE11D48)]
+    ),
     // 9: Indigo Slate -> Electric Cyan + Indigo + Neon Pink
-    (Color(0xFF6366F1), [Color(0xFF06B6D4), Color(0xFF6366F1), Color(0xFFEC4899)]),
+    (
+      Color(0xFF6366F1),
+      [Color(0xFF06B6D4), Color(0xFF6366F1), Color(0xFFEC4899)]
+    ),
   ];
 
   /// Derives a vivid 3-color multi-hue aurora combination anchored on a Hero

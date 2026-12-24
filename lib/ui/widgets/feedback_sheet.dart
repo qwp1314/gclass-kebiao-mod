@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../services/feedback_service.dart';
+import '../../application/app_scope.dart';
+import '../../core/contracts/feedback_port.dart';
+import '../../core/types/feedback_types.dart';
 import 'rubber_segment.dart';
 
 Future<void> showFeedbackSheet(
@@ -41,12 +43,21 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
   bool _submitting = false;
   String? _error;
   List<MyFeedbackRecord> _history = const [];
+  late FeedbackPort _feedback;
 
   @override
   void initState() {
     super.initState();
     _tab = widget.openHistoryFirst ? 1 : 0;
-    _loadAndRefreshHistory(markSeenIfOnHistory: _tab == 1);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _feedback = AppScope.of(context).feedback;
+    if (_history.isEmpty) {
+      _loadAndRefreshHistory(markSeenIfOnHistory: _tab == 1);
+    }
   }
 
   @override
@@ -59,7 +70,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
   Future<void> _loadAndRefreshHistory({
     bool markSeenIfOnHistory = false,
   }) async {
-    final cached = await FeedbackService.loadHistory();
+    final cached = await _feedback.loadHistory();
     if (mounted) {
       setState(() {
         _history = cached;
@@ -67,9 +78,9 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
     }
     if (cached.isEmpty) return;
 
-    var latest = await FeedbackService.refreshReplies();
+    var latest = await _feedback.refreshReplies();
     if (markSeenIfOnHistory && _tab == 1) {
-      latest = await FeedbackService.markAllRepliesSeen();
+      latest = await _feedback.markAllRepliesSeen();
     }
     if (mounted) {
       setState(() {
@@ -81,7 +92,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
   Future<void> _onTabChanged(int nextTab) async {
     setState(() => _tab = nextTab);
     if (nextTab == 1) {
-      final marked = await FeedbackService.markAllRepliesSeen();
+      final marked = await _feedback.markAllRepliesSeen();
       if (mounted) {
         setState(() => _history = marked);
       }
@@ -95,7 +106,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
       _error = null;
     });
 
-    final result = await FeedbackService.submit(
+    final result = await _feedback.submit(
       category: _category,
       message: _msgController.text,
       contact: _contactController.text,
@@ -107,7 +118,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
 
     if (result.ok) {
       _msgController.clear();
-      final updated = await FeedbackService.loadHistory();
+      final updated = await _feedback.loadHistory();
       if (!mounted) return;
       setState(() {
         _history = updated;
@@ -156,7 +167,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final unreadCount = FeedbackService.countUnreadReplies(_history);
+    final unreadCount = _feedback.countUnreadReplies(_history);
     final historyLabel = unreadCount > 0
         ? '我的记录 ($unreadCount新回复)'
         : (_history.isNotEmpty ? '我的记录 (${_history.length})' : '我的记录');
@@ -234,8 +245,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
             decoration: InputDecoration(
               hintText: '详细说说你遇到的问题、闪退现象或想要的新功能...',
               filled: true,
-              fillColor:
-                  scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+              fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide.none,
@@ -250,8 +260,7 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
               hintText: '联系方式（选填，会和反馈一起存在本机）',
               counterText: '',
               filled: true,
-              fillColor:
-                  scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+              fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide.none,
@@ -427,7 +436,8 @@ class _FeedbackSheetState extends State<_FeedbackSheet> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(11),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF10B981).withValues(alpha: 0.12),
+                          color:
+                              const Color(0xFF10B981).withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(11),
                           border: Border.all(
                             color:

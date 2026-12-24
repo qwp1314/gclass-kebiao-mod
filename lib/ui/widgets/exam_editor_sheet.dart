@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/exam.dart';
 import '../theme/app_theme.dart';
+import 'wheel_time_picker.dart';
 
 class ExamEditorResult {
   final ExamItem? exam;
@@ -83,25 +84,49 @@ class _ExamEditorSheetState extends State<ExamEditorSheet> {
     });
   }
 
-  Future<void> _pickTime(TextEditingController ctrl, String fallback) async {
-    final cur = ExamItem.normalizeTime(ctrl.text);
-    final initParts = (cur.isEmpty ? fallback : cur).split(':');
-    final initial = TimeOfDay(
-      hour: int.tryParse(initParts[0]) ?? 8,
-      minute: initParts.length > 1 ? int.tryParse(initParts[1]) ?? 0 : 0,
+  TimeOfDay _parseTime(String raw, String fallback) {
+    final text = raw.isEmpty ? fallback : raw;
+    final parts = text.split(':');
+    return TimeOfDay(
+      hour: (int.tryParse(parts[0]) ?? 8).clamp(0, 23),
+      minute: parts.length > 1 ? (int.tryParse(parts[1]) ?? 0).clamp(0, 59) : 0,
     );
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: initial,
-      helpText: '选择考试时间',
-      builder: (ctx, child) => MediaQuery(
-        data: MediaQuery.of(ctx).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
+  }
+
+  String _formatTime(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _pickStartTime() async {
+    final startRaw = ExamItem.normalizeTime(_startCtrl.text);
+    final endRaw = ExamItem.normalizeTime(_endCtrl.text);
+    final picked = await showWheelTimeRangePicker(
+      context,
+      initialStart: _parseTime(startRaw, '08:30'),
+      initialEnd: _parseTime(endRaw, '10:30'),
     );
     if (picked == null || !mounted) return;
-    ctrl.text =
-        '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+    setState(() {
+      _startCtrl.text = _formatTime(picked.start);
+      final end = picked.end;
+      if (end != null) {
+        _endCtrl.text = _formatTime(end);
+      }
+    });
+  }
+
+  Future<void> _pickTime(
+    TextEditingController ctrl,
+    String fallback,
+    String title,
+  ) async {
+    final cur = ExamItem.normalizeTime(ctrl.text);
+    final picked = await showWheelTimePicker(
+      context,
+      initialTime: _parseTime(cur, fallback),
+      title: title,
+    );
+    if (picked == null || !mounted) return;
+    setState(() => ctrl.text = _formatTime(picked));
   }
 
   void _save() {
@@ -117,8 +142,7 @@ class _ExamEditorSheetState extends State<ExamEditorSheet> {
     final existing = widget.existing;
     final subject = _subjectCtrl.text.trim();
     final exam = ExamItem(
-      id: existing?.id ??
-          'exam_${DateTime.now().microsecondsSinceEpoch}',
+      id: existing?.id ?? 'exam_${DateTime.now().microsecondsSinceEpoch}',
       subject: subject,
       date: ExamItem.formatDate(_date),
       startTime: start,
@@ -177,178 +201,174 @@ class _ExamEditorSheetState extends State<ExamEditorSheet> {
   List<Widget> _fieldWidgets(BuildContext context, bool isEdit) {
     final theme = Theme.of(context);
     final subColor = theme.colorScheme.onSurfaceVariant;
-    return [              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  widget.existing?.source == ExamSource.synced
-                      ? '这是教务同步的考试：编辑与手动选色在重同步时保留，删除后同步不会恢复。'
-                      : '手动添加的考试仅保存在本机，与教务同步的考试互不影响。',
-                  style: TextStyle(fontSize: 12, color: subColor),
-                ),
+    return [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(
+          widget.existing?.source == ExamSource.synced
+              ? '这是教务同步的考试：编辑与手动选色在重同步时保留，删除后同步不会恢复。'
+              : '手动添加的考试仅保存在本机，与教务同步的考试互不影响。',
+          style: TextStyle(fontSize: 12, color: subColor),
+        ),
+      ),
+      TextFormField(
+        controller: _subjectCtrl,
+        textInputAction: TextInputAction.next,
+        decoration: _outlined(
+          label: '考试科目 *',
+          hint: '例如：高等数学A（一）',
+        ),
+        validator: (v) => (v == null || v.trim().isEmpty) ? '请输入考试科目' : null,
+      ),
+      const SizedBox(height: 12),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 155,
+            child: TextFormField(
+              controller: _dateCtrl,
+              readOnly: true,
+              onTap: _pickDate,
+              decoration: _outlined(
+                label: '考试日期 *',
+                contentPadding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
               ),
-              TextFormField(
-                controller: _subjectCtrl,
-                textInputAction: TextInputAction.next,
-                decoration: _outlined(
-                  label: '考试科目 *',
-                  hint: '例如：高等数学A（一）',
-                ),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? '请输入考试科目' : null,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 100,
+            child: TextFormField(
+              key: const ValueKey('exam_start_time_field'),
+              controller: _startCtrl,
+              readOnly: true,
+              onTap: _pickStartTime,
+              decoration: _outlined(
+                label: '开始时间',
+                contentPadding: const EdgeInsets.fromLTRB(10, 16, 10, 14),
               ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 155,
-                    child: TextFormField(
-                      controller: _dateCtrl,
-                      readOnly: true,
-                      onTap: _pickDate,
-                      decoration: _outlined(
-                        label: '考试日期 *',
-                        suffixIcon: const Icon(Icons.arrow_drop_down),
-                        contentPadding:
-                            const EdgeInsets.fromLTRB(12, 16, 4, 14),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 100,
-                    child: TextFormField(
-                      controller: _startCtrl,
-                      readOnly: true,
-                      onTap: () => _pickTime(_startCtrl, '08:30'),
-                      decoration: _outlined(
-                        label: '开始时间',
-                        suffixIcon: const Icon(Icons.arrow_drop_down),
-                        contentPadding:
-                            const EdgeInsets.fromLTRB(10, 16, 2, 14),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 100,
-                    child: TextFormField(
-                      controller: _endCtrl,
-                      readOnly: true,
-                      onTap: () => _pickTime(_endCtrl, '10:30'),
-                      decoration: _outlined(
-                        label: '结束时间',
-                        suffixIcon: const Icon(Icons.arrow_drop_down),
-                        contentPadding:
-                            const EdgeInsets.fromLTRB(10, 16, 2, 14),
-                      ),
-                    ),
-                  ),
-                ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 100,
+            child: TextFormField(
+              key: const ValueKey('exam_end_time_field'),
+              controller: _endCtrl,
+              readOnly: true,
+              onTap: () => _pickTime(_endCtrl, '10:30', '结束时间'),
+              decoration: _outlined(
+                label: '结束时间',
+                contentPadding: const EdgeInsets.fromLTRB(10, 16, 10, 14),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    flex: 140,
-                    child: TextFormField(
-                      controller: _locationCtrl,
-                      textInputAction: TextInputAction.next,
-                      decoration: _outlined(
-                        label: '考场',
-                        hint: '如 致知楼410',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 100,
-                    child: TextFormField(
-                      controller: _seatCtrl,
-                      textInputAction: TextInputAction.next,
-                      decoration: _outlined(
-                        label: '座位号',
-                        hint: '如 23',
-                      ),
-                    ),
-                  ),
-                ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            flex: 140,
+            child: TextFormField(
+              controller: _locationCtrl,
+              textInputAction: TextInputAction.next,
+              decoration: _outlined(
+                label: '考场',
+                hint: '如 致知楼410',
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _noteCtrl,
-                maxLines: 2,
-                minLines: 1,
-                decoration: _outlined(
-                  label: '备注（可选）',
-                  hint: '例如：需带计算器 / 含听力',
-                ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 100,
+            child: TextFormField(
+              controller: _seatCtrl,
+              textInputAction: TextInputAction.next,
+              decoration: _outlined(
+                label: '座位号',
+                hint: '如 23',
               ),
-              const SizedBox(height: 12),
-              const Text(
-                '卡片色系',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      TextFormField(
+        controller: _noteCtrl,
+        maxLines: 2,
+        minLines: 1,
+        decoration: _outlined(
+          label: '备注（可选）',
+          hint: '例如：需带计算器 / 含听力',
+        ),
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        '卡片色系',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        children: List.generate(CoursePalette.presets.length, (idx) {
+          final p = CoursePalette.presets[idx];
+          final selected = _colorIndex == idx;
+          return GestureDetector(
+            onTap: () => setState(() {
+              _colorIndex = idx;
+              _colorTouched = true;
+            }),
+            child: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: p.accent,
+                shape: BoxShape.circle,
+                border: selected
+                    ? Border.all(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        width: 2.5,
+                      )
+                    : null,
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: List.generate(CoursePalette.presets.length, (idx) {
-                  final p = CoursePalette.presets[idx];
-                  final selected = _colorIndex == idx;
-                  return GestureDetector(
-                    onTap: () => setState(() {
-                      _colorIndex = idx;
-                      _colorTouched = true;
-                    }),
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: p.accent,
-                        shape: BoxShape.circle,
-                        border: selected
-                            ? Border.all(
-                                color: Theme.of(context).colorScheme.onSurface,
-                                width: 2.5,
-                              )
-                            : null,
-                      ),
-                      child: selected
-                          ? const Icon(
-                              Icons.check,
-                              size: 16,
-                              color: Colors.white,
-                            )
-                          : null,
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _save,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  child: Text(_isEdit ? '保存修改' : '添加到考试安排'),
-                ),
-              ),
-              if (_isEdit) ...[
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
-                    onPressed: _delete,
-                    style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
-                    ),
-                    child: const Text('删除这场考试'),
-                  ),
-                ),
-              ],
+              child: selected
+                  ? const Icon(
+                      Icons.check,
+                      size: 16,
+                      color: Colors.white,
+                    )
+                  : null,
+            ),
+          );
+        }),
+      ),
+      const SizedBox(height: 20),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: _save,
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          child: Text(_isEdit ? '保存修改' : '添加到考试安排'),
+        ),
+      ),
+      if (_isEdit) ...[
+        const SizedBox(height: 6),
+        SizedBox(
+          width: double.infinity,
+          child: TextButton(
+            onPressed: _delete,
+            style: TextButton.styleFrom(
+              foregroundColor: theme.colorScheme.error,
+            ),
+            child: const Text('删除这场考试'),
+          ),
+        ),
+      ],
     ];
   }
 

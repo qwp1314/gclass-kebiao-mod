@@ -129,9 +129,7 @@ class _MetaBallsCanvasState extends State<MetaBallsCanvas>
 
   static double _easeInOut(double t) {
     final x = t.clamp(0.0, 1.0);
-    return x < 0.5
-        ? 4 * x * x * x
-        : 1 - math.pow(-2 * x + 2, 3).toDouble() / 2;
+    return x < 0.5 ? 4 * x * x * x : 1 - math.pow(-2 * x + 2, 3).toDouble() / 2;
   }
 
   /// Generates [total] evenly spaced anchor points along a bold, crisp checkmark ✓.
@@ -274,12 +272,12 @@ class _MetaBallsCanvasState extends State<MetaBallsCanvas>
     final count = _balls.length;
     for (var i = 0; i < count; i++) {
       final ball = _balls[i];
-      final spread = lookTime.isInfinite
-          ? 1.0
-          : _easeInOut((lookTime - i * 0.025) / 0.65);
+      final spread =
+          lookTime.isInfinite ? 1.0 : _easeInOut((lookTime - i * 0.025) / 0.65);
       // Cohesive spinning liquid ring with subtle organic wave & speed bunching
       final baseTheta = (i / count) * math.pi * 2;
-      final theta = baseTheta - _phase + 0.16 * math.sin(_phase * 1.4 + baseTheta * 2);
+      final theta =
+          baseTheta - _phase + 0.16 * math.sin(_phase * 1.4 + baseTheta * 2);
       final ringR = (8.2 + 1.15 * math.sin(_phase * 1.8 + baseTheta * 3)) *
           widget.clumpFactor *
           spread;
@@ -478,8 +476,7 @@ class _MetaBallsCanvasState extends State<MetaBallsCanvas>
               cursorY: _cy,
               cursorA: _ca,
               cursorB: _cb,
-              cursorRadius:
-                  widget.cursorBallSize * lookSize * (1.0 + _pulse),
+              cursorRadius: widget.cursorBallSize * lookSize * (1.0 + _pulse),
               lookSize: lookSize,
               completeProgress: _completeProgress,
               animationSize: widget.animationSize,
@@ -529,10 +526,26 @@ class _MetaBallsPainter extends CustomPainter {
     final b = (color.b * 255.0).roundToDouble();
     final thresholdPaint = Paint()
       ..colorFilter = ColorFilter.matrix(<double>[
-        0, 0, 0, 0, r,
-        0, 0, 0, 0, g,
-        0, 0, 0, 0, b,
-        0, 0, 0, 22, -9.0 * 255,
+        0,
+        0,
+        0,
+        0,
+        r,
+        0,
+        0,
+        0,
+        0,
+        g,
+        0,
+        0,
+        0,
+        0,
+        b,
+        0,
+        0,
+        0,
+        22,
+        -9.0 * 255,
       ]);
 
     canvas.saveLayer(rect, thresholdPaint);

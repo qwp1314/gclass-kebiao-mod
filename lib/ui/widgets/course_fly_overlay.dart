@@ -89,8 +89,7 @@ class _FlyingCourseBubbleOverlayState extends State<_FlyingCourseBubbleOverlay>
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final palette = CoursePalette.of(widget.course.colorIndex);
-    final sheetColor =
-        isDark ? const Color(0xFF171C26) : Colors.white;
+    final sheetColor = isDark ? const Color(0xFF171C26) : Colors.white;
     final bubbleBg = isDark ? palette.bgDark : palette.bgLight;
     final bubbleFg = isDark ? palette.fgDark : palette.fgLight;
     final shortRoom = widget.course.shortLocation;
@@ -178,7 +177,8 @@ class _FlyingCourseBubbleOverlayState extends State<_FlyingCourseBubbleOverlay>
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: palette.accent.withValues(alpha: shadowAlpha),
+                            color:
+                                palette.accent.withValues(alpha: shadowAlpha),
                             blurRadius: 20,
                             offset: const Offset(0, 10),
                           ),

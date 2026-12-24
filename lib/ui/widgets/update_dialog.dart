@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../../services/native_bridge.dart';
-import '../../services/update_service.dart';
+import '../../application/app_scope.dart';
+import '../../core/types/platform_results.dart';
+import '../../core/types/update_types.dart';
 
 Future<void> showUpdateDialog(
   BuildContext context, {
@@ -64,16 +65,15 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     });
 
     try {
-      final path = await UpdateService.downloadApk(
+      final path = await AppScope.of(context).updates.downloadApk(
         widget.release,
         onProgress: (r, t) {
           if (!mounted) return;
           setState(() {
             _received = r;
             if (t > 0) _total = t;
-            _statusNote = t > 0
-                ? '已下载 ${_fmtMb(r)} / ${_fmtMb(t)}'
-                : '已下载 ${_fmtMb(r)}';
+            _statusNote =
+                t > 0 ? '已下载 ${_fmtMb(r)} / ${_fmtMb(t)}' : '已下载 ${_fmtMb(r)}';
           });
         },
       );
@@ -93,7 +93,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   }
 
   Future<void> _triggerInstall(String path) async {
-    final status = await NativeBridge.installApk(path);
+    final status = await AppScope.of(context).platform.installApk(path);
     if (!mounted) return;
     switch (status) {
       case ApkInstallStatus.started:

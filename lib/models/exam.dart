@@ -17,6 +17,7 @@ class ExamItem {
   final String seat;
   final String note;
   final int colorIndex;
+
   /// 用户手动选过色系后置为 true，后续同步/同科匹配不再覆盖。
   final bool colorPinned;
 
@@ -168,13 +169,14 @@ class ExamItem {
     final subject = (json['subject'] as String? ?? '').trim();
     final date = (json['date'] as String? ?? '').trim();
     return ExamItem(
-      id: json['id'] as String? ?? makeSyncedId(
-        subject: subject,
-        date: date,
-        startTime: json['startTime'] as String? ?? '',
-        location: json['location'] as String? ?? '',
-        seat: json['seat'] as String? ?? '',
-      ),
+      id: json['id'] as String? ??
+          makeSyncedId(
+            subject: subject,
+            date: date,
+            startTime: json['startTime'] as String? ?? '',
+            location: json['location'] as String? ?? '',
+            seat: json['seat'] as String? ?? '',
+          ),
       subject: subject,
       date: date,
       startTime: normalizeTime(json['startTime'] as String? ?? ''),
@@ -235,10 +237,8 @@ class ExamItem {
     final startTime = normalizeTime(json['startTime'] as String? ?? '');
     final endTime = normalizeTime(json['endTime'] as String? ?? '');
     final location = (json['location'] as String? ?? '').trim();
-    final seat = (json['seat'] as String? ??
-            json['seatNo'] as String? ??
-            '')
-        .trim();
+    final seat =
+        (json['seat'] as String? ?? json['seatNo'] as String? ?? '').trim();
     final note = (json['note'] as String? ?? '').trim();
     return ExamItem(
       id: makeSyncedId(

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import '../../app.dart';
+import '../../application/app_controller.dart';
 import '../../models/app_config.dart';
 import '../../models/course.dart';
 import '../../models/exam.dart';

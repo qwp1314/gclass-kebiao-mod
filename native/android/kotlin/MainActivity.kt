@@ -3,6 +3,7 @@ package com.arousx.gdbtu_kebiao
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -11,6 +12,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.widget.RemoteViews
 import androidx.core.app.ActivityCompat
@@ -442,6 +446,40 @@ class MainActivity : FlutterActivity() {
                         val body = call.argument<String>("body") ?: ""
                         NativeAlarmHelper.postNotificationNow(applicationContext, id, title, body)
                         result.success(true)
+                    }
+
+                    "vibrate" -> {
+                        val duration = (call.argument<Number>("durationMs")?.toInt() ?: 18)
+                            .coerceIn(5, 80)
+                        val amplitude = (call.argument<Number>("amplitude")?.toInt() ?: 96)
+                            .coerceIn(1, 255)
+                        try {
+                            val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val vm = getSystemService(VibratorManager::class.java)
+                                vm?.defaultVibrator
+                            } else {
+                                @Suppress("DEPRECATION")
+                                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                            }
+                            if (vibrator == null || !vibrator.hasVibrator()) {
+                                result.success(false)
+                                return@setMethodCallHandler
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                vibrator.vibrate(
+                                    VibrationEffect.createOneShot(
+                                        duration.toLong(),
+                                        amplitude
+                                    )
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                vibrator.vibrate(duration.toLong())
+                            }
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("VIBRATE_ERROR", e.message, null)
+                        }
                     }
 
                     else -> result.notImplemented()

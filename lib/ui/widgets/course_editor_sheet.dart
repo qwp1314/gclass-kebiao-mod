@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/course.dart';
 import '../theme/app_theme.dart';
 import 'rubber_segment.dart';
+import 'wheel_time_picker.dart';
 
 class CourseEditorSheet extends StatefulWidget {
   final CourseItem? existing;
@@ -94,6 +95,79 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
     return list;
   }
 
+  List<WheelOption<int>> _periodOptions(int from) {
+    return [
+      for (var p = from; p <= 11; p++)
+        WheelOption<int>(value: p, label: '第$p节'),
+    ];
+  }
+
+  Future<void> _pickDay() async {
+    final picked = await showWheelOptionPicker<int>(
+      context,
+      title: '星期',
+      options: [
+        for (var d = 1; d <= 7; d++)
+          WheelOption<int>(value: d, label: _weekdays[d]),
+      ],
+      initialIndex: (_dayOfWeek - 1).clamp(0, 6),
+    );
+    if (picked != null && mounted) {
+      setState(() => _dayOfWeek = picked);
+    }
+  }
+
+  Future<void> _pickStartPeriod() async {
+    final picked = await showWheelPeriodRangePicker(
+      context,
+      initialStart: _startPeriod,
+      initialEnd: _endPeriod,
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _startPeriod = picked.start;
+        _endPeriod = picked.end;
+      });
+    }
+  }
+
+  Future<void> _pickEndPeriod() async {
+    final options = _periodOptions(_startPeriod);
+    final picked = await showWheelOptionPicker<int>(
+      context,
+      title: '结束节',
+      options: options,
+      initialIndex: (_endPeriod - _startPeriod).clamp(0, options.length - 1),
+    );
+    if (picked != null && mounted) {
+      setState(() => _endPeriod = picked);
+    }
+  }
+
+  Widget _pickerField({
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          contentPadding: const EdgeInsets.fromLTRB(12, 13, 12, 13),
+        ),
+        child: Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 15),
+        ),
+      ),
+    );
+  }
+
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final weeks = _parseWeeksInput(_weeksCtrl.text);
@@ -141,210 +215,163 @@ class _CourseEditorSheetState extends State<CourseEditorSheet> {
   }
 
   List<Widget> _fieldWidgets(BuildContext context, bool isEdit) {
-    return [              if (isEdit && widget.existing!.source == CourseSource.synced)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(
-                    '提示：微调后的教务课在下次「刷新课表」时会自动保留你的修改。',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 6),
-              TextFormField(
-                controller: _nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: '课程名称 *',
-                  hintText: '例如：高等数学 / 选修蹭课',
-                  border: OutlineInputBorder(),
-                ),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? '请输入课程名称' : null,
+    return [
+      if (isEdit && widget.existing!.source == CourseSource.synced)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            '提示：微调后的教务课在下次「刷新课表」时会自动保留你的修改。',
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+        ),
+      const SizedBox(height: 6),
+      TextFormField(
+        controller: _nameCtrl,
+        decoration: const InputDecoration(
+          labelText: '课程名称 *',
+          hintText: '例如：高等数学 / 选修蹭课',
+          border: OutlineInputBorder(),
+        ),
+        validator: (v) => (v == null || v.trim().isEmpty) ? '请输入课程名称' : null,
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: TextFormField(
+              controller: _locationCtrl,
+              decoration: const InputDecoration(
+                labelText: '上课教室',
+                hintText: '如 明辨楼302',
+                border: OutlineInputBorder(),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _locationCtrl,
-                      decoration: const InputDecoration(
-                        labelText: '上课教室',
-                        hintText: '如 明辨楼302',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _teacherCtrl,
-                      decoration: const InputDecoration(
-                        labelText: '任课教师',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
-                ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextFormField(
+              controller: _teacherCtrl,
+              decoration: const InputDecoration(
+                labelText: '任课教师',
+                border: OutlineInputBorder(),
               ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      value: _dayOfWeek,
-                      decoration: const InputDecoration(
-                        labelText: '星期',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: List.generate(
-                        7,
-                        (i) => DropdownMenuItem(
-                          value: i + 1,
-                          child: Text(_weekdays[i + 1]),
-                        ),
-                      ),
-                      onChanged: (v) {
-                        if (v != null) setState(() => _dayOfWeek = v);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      value: _startPeriod,
-                      decoration: const InputDecoration(
-                        labelText: '开始节',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: List.generate(
-                        11,
-                        (i) => DropdownMenuItem(
-                          value: i + 1,
-                          child: Text('第${i + 1}节'),
-                        ),
-                      ),
-                      onChanged: (v) {
-                        if (v != null) {
-                          setState(() {
-                            _startPeriod = v;
-                            if (_endPeriod < _startPeriod) {
-                              _endPeriod = _startPeriod;
-                            }
-                          });
-                        }
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      value: _endPeriod,
-                      decoration: const InputDecoration(
-                        labelText: '结束节',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: List.generate(
-                        11,
-                        (i) => DropdownMenuItem(
-                          value: i + 1,
-                          child: Text('第${i + 1}节'),
-                        ),
-                      ),
-                      onChanged: (v) {
-                        if (v != null) {
-                          setState(() {
-                            _endPeriod = v < _startPeriod ? _startPeriod : v;
-                          });
-                        }
-                      },
-                    ),
-                  ),
-                ],
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: _pickerField(
+              label: '星期',
+              value: _weekdays[_dayOfWeek],
+              onTap: _pickDay,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _pickerField(
+              label: '开始节',
+              value: '第$_startPeriod节',
+              onTap: _pickStartPeriod,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _pickerField(
+              label: '结束节',
+              value: '第$_endPeriod节',
+              onTap: _pickEndPeriod,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      TextFormField(
+        controller: _weeksCtrl,
+        decoration: const InputDecoration(
+          labelText: '上课周次 *',
+          hintText: '如 1-16 或 1-4,7-17',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      RubberSegment<String>(
+        expand: true,
+        height: 38,
+        fontSize: 13,
+        radius: 11,
+        inset: 3,
+        items: const [
+          RubberSegmentItem(value: 'all', label: '全部周'),
+          RubberSegmentItem(value: 'odd', label: '仅单周'),
+          RubberSegmentItem(value: 'even', label: '仅双周'),
+        ],
+        value: _parity,
+        onChanged: (val) => setState(() => _parity = val),
+      ),
+      const SizedBox(height: 12),
+      TextFormField(
+        controller: _noteCtrl,
+        decoration: const InputDecoration(
+          labelText: '备注（可选）',
+          hintText: '例如：第8周临时换到A301',
+          border: OutlineInputBorder(),
+        ),
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        '卡片色系',
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 10,
+        runSpacing: 8,
+        children: List.generate(CoursePalette.presets.length, (idx) {
+          final p = CoursePalette.presets[idx];
+          final selected = _colorIndex == idx;
+          return GestureDetector(
+            onTap: () => setState(() => _colorIndex = idx),
+            child: Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: p.accent,
+                shape: BoxShape.circle,
+                border: selected
+                    ? Border.all(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        width: 2.5,
+                      )
+                    : null,
               ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _weeksCtrl,
-                decoration: const InputDecoration(
-                  labelText: '上课周次 *',
-                  hintText: '如 1-16 或 1-4,7-17',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              RubberSegment<String>(
-                expand: true,
-                height: 38,
-                fontSize: 13,
-                radius: 11,
-                inset: 3,
-                items: const [
-                  RubberSegmentItem(value: 'all', label: '全部周'),
-                  RubberSegmentItem(value: 'odd', label: '仅单周'),
-                  RubberSegmentItem(value: 'even', label: '仅双周'),
-                ],
-                value: _parity,
-                onChanged: (val) => setState(() => _parity = val),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _noteCtrl,
-                decoration: const InputDecoration(
-                  labelText: '备注（可选）',
-                  hintText: '例如：第8周临时换到A301',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                '卡片色系',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: List.generate(CoursePalette.presets.length, (idx) {
-                  final p = CoursePalette.presets[idx];
-                  final selected = _colorIndex == idx;
-                  return GestureDetector(
-                    onTap: () => setState(() => _colorIndex = idx),
-                    child: Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: p.accent,
-                        shape: BoxShape.circle,
-                        border: selected
-                            ? Border.all(
-                                color: Theme.of(context).colorScheme.onSurface,
-                                width: 2.5,
-                              )
-                            : null,
-                      ),
-                      child: selected
-                          ? const Icon(
-                              Icons.check,
-                              size: 16,
-                              color: Colors.white,
-                            )
-                          : null,
-                    ),
-                  );
-                }),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _save,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                  child: Text(isEdit ? '保存修改' : '添加到课表'),
-                ),
-              ),
+              child: selected
+                  ? const Icon(
+                      Icons.check,
+                      size: 16,
+                      color: Colors.white,
+                    )
+                  : null,
+            ),
+          );
+        }),
+      ),
+      const SizedBox(height: 20),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: _save,
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+          child: Text(isEdit ? '保存修改' : '添加到课表'),
+        ),
+      ),
     ];
   }
 

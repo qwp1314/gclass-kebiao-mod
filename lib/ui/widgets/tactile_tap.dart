@@ -40,9 +40,8 @@ class _TactileTapState extends State<TactileTap> {
       },
       child: AnimatedScale(
         scale: (!reduceMotion && _pressed) ? widget.pressedScale : 1.0,
-        duration: reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 70),
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 70),
         curve: Curves.easeOutCubic,
         child: widget.child,
       ),

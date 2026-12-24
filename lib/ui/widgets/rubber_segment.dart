@@ -231,7 +231,8 @@ class _RubberSegmentState<T> extends State<RubberSegment<T>>
       stiffness: flick ? 290.0 : 420.0,
       ratio: flick ? 0.78 : 0.96,
     );
-    lead.animateWith(SpringSimulation(leadSpring, lead.value, leadTo, clampedV));
+    lead.animateWith(
+        SpringSimulation(leadSpring, lead.value, leadTo, clampedV));
 
     final trailSpring = SpringDescription.withDampingRatio(
       mass: 1.0,
@@ -249,8 +250,8 @@ class _RubberSegmentState<T> extends State<RubberSegment<T>>
     final squashTarget = trailTo + dir * widget.squash;
     trail
         .animateWith(
-          SpringSimulation(trailSpring, trail.value, squashTarget, clampedV),
-        )
+      SpringSimulation(trailSpring, trail.value, squashTarget, clampedV),
+    )
         .whenComplete(() {
       if (!mounted || _gen != g) return;
       final relaxSpring = SpringDescription.withDampingRatio(
@@ -386,9 +387,8 @@ class _RubberSegmentState<T> extends State<RubberSegment<T>>
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: widget.fontSize,
-                          fontWeight: opacity > 0.9
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+                          fontWeight:
+                              opacity > 0.9 ? FontWeight.w700 : FontWeight.w500,
                           color: color.withValues(alpha: opacity),
                           height: 1.0,
                         ),
@@ -510,7 +510,8 @@ class _ThumbRRectClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final rect = Rect.fromLTRB(left, 0, right, size.height);
-    return Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+    return Path()
+      ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
   }
 
   @override

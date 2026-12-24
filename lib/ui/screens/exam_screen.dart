@@ -22,7 +22,8 @@ class ExamScreen extends StatefulWidget {
   State<ExamScreen> createState() => _ExamScreenState();
 }
 
-class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateMixin {
+class _ExamScreenState extends State<ExamScreen>
+    with SingleTickerProviderStateMixin {
   static const _weekdays = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'];
   static const _lightPill = Color(0xFFD6E4FF);
   static const _lightAccent = Color(0xFF1E5AA8);
@@ -83,7 +84,8 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
     final y = int.tryParse(parts[0]) ?? 0;
     final m = int.tryParse(parts[1]) ?? 1;
     final d = int.tryParse(parts[2]) ?? 1;
-    final md = '${m.toString().padLeft(2, '0')}月${d.toString().padLeft(2, '0')}日';
+    final md =
+        '${m.toString().padLeft(2, '0')}月${d.toString().padLeft(2, '0')}日';
     return showYear && y > 0 ? '$y年$md' : md;
   }
 
@@ -103,9 +105,8 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
         .withLightness((hsl.lightness * 0.42).clamp(0.14, 0.28))
         .withSaturation((hsl.saturation * 0.85).clamp(0.35, 0.85))
         .toColor();
-    final midTone = hsl
-        .withLightness((hsl.lightness * 0.74).clamp(0.28, 0.46))
-        .toColor();
+    final midTone =
+        hsl.withLightness((hsl.lightness * 0.74).clamp(0.28, 0.46)).toColor();
     final brightEnd = hsl
         .withHue((hsl.hue + 14) % 360)
         .withLightness((hsl.lightness * 0.96).clamp(0.42, 0.56))
@@ -145,7 +146,6 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
 
     final allSorted = _sorted(all, ascending: true);
     final selected = _examsForFilter(_filter, upcoming, past, allSorted);
-
 
     final children = <Widget>[
       const Padding(
@@ -348,148 +348,148 @@ class _ExamScreenState extends State<ExamScreen> with SingleTickerProviderStateM
       pressedScale: 0.985,
       onTap: () => widget.onExamTap(exam),
       child: Container(
-      padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: gradient,
-          stops: const [0.0, 0.52, 1.0],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.14),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(color: edgeTop, offset: const Offset(0, 1)),
-          BoxShadow(color: edgeBottom, offset: const Offset(0, 2)),
-          BoxShadow(
-            color: palette.accent.withValues(alpha: 0.28),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+        padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: gradient,
+            stops: const [0.0, 0.52, 1.0],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '距最近一场考试',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.4,
-                    color: Colors.white.withValues(alpha: 0.72),
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  exam.subject,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.schedule_rounded,
-                          size: 12,
-                          color: Colors.white.withValues(alpha: 0.75),
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          timeText,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.white.withValues(alpha: 0.86),
-                          ),
-                        ),
-                      ],
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.14),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(color: edgeTop, offset: const Offset(0, 1)),
+            BoxShadow(color: edgeBottom, offset: const Offset(0, 2)),
+            BoxShadow(
+              color: palette.accent.withValues(alpha: 0.28),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    '距最近一场考试',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.4,
+                      color: Colors.white.withValues(alpha: 0.72),
                     ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.location_on_outlined,
-                          size: 12,
-                          color: Colors.white.withValues(alpha: 0.75),
-                        ),
-                        const SizedBox(width: 3),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 160),
-                          child: Text(
-                            place,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    exam.subject,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1.25,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 12,
+                            color: Colors.white.withValues(alpha: 0.75),
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            timeText,
                             style: TextStyle(
                               fontSize: 12,
                               color: Colors.white.withValues(alpha: 0.86),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          if (days <= 0)
-            const Text(
-              '今天',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                height: 1,
-                color: Colors.white,
+                        ],
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 12,
+                            color: Colors.white.withValues(alpha: 0.75),
+                          ),
+                          const SizedBox(width: 3),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 160),
+                            child: Text(
+                              place,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.white.withValues(alpha: 0.86),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            )
-          else
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  '$days',
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w800,
-                    height: 1,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 3),
-                const Text(
-                  '天',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    height: 1,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
             ),
-        ],
-      ),
+            const SizedBox(width: 10),
+            if (days <= 0)
+              const Text(
+                '今天',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  height: 1,
+                  color: Colors.white,
+                ),
+              )
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    '$days',
+                    style: const TextStyle(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 3),
+                  const Text(
+                    '天',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }

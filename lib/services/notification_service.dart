@@ -2,23 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
+import '../core/contracts/reminder_port.dart';
 import '../models/app_config.dart';
 import '../models/timetable_state.dart';
 import 'native_bridge.dart';
 
-class TestReminderResult {
-  final bool ok;
-  final String mode; // ALARM_CLOCK, EXACT, INEXACT, IMMEDIATE, UNSUPPORTED, FAILED
-  final String message;
+export '../core/types/platform_results.dart' show TestReminderResult;
 
-  const TestReminderResult({
-    required this.ok,
-    required this.mode,
-    required this.message,
-  });
-}
-
-class NotificationService {
+class NotificationService implements ReminderPort {
   /// Matches NativeAlarmHelper.CHANNEL_ID in Kotlin (v3 fresh high-priority channel).
   static const String channelId = 'gclass_class_reminder_v3';
   static const String _channelName = '课前上课提醒';
@@ -59,14 +50,14 @@ class NotificationService {
     );
   }
 
+  @override
   Future<void> init() async {
     if (kIsWeb || _initialized) return;
     try {
       tz.initializeTimeZones();
       tz.setLocalLocation(tz.getLocation('Asia/Shanghai'));
 
-      const androidInit =
-          AndroidInitializationSettings('ic_stat_notification');
+      const androidInit = AndroidInitializationSettings('ic_stat_notification');
       const darwinInit = DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
@@ -83,6 +74,7 @@ class NotificationService {
     }
   }
 
+  @override
   Future<bool> requestPermission() async {
     if (kIsWeb) return false;
     await init();
@@ -111,6 +103,7 @@ class NotificationService {
 
   /// Schedules a 5-second test notification using our native Kotlin AlarmManager
   /// (with real Activity showIntent + WakeLock + gentle vibration fallback).
+  @override
   Future<TestReminderResult> scheduleTestNotification() async {
     if (kIsWeb) {
       return const TestReminderResult(
@@ -167,7 +160,8 @@ class NotificationService {
       );
     }
     try {
-      final fireAt = tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5));
+      final fireAt =
+          tz.TZDateTime.now(tz.local).add(const Duration(seconds: 5));
       await _plugin.zonedSchedule(
         9999,
         'GClass · 提醒测试成功',
@@ -238,7 +232,8 @@ class NotificationService {
         events.add({
           'title': '上课：${course.name}',
           'location': room,
-          'description': '$periodLabel（${startBell.start}-${endBell.end}）$teacherPart',
+          'description':
+              '$periodLabel（${startBell.start}-${endBell.end}）$teacherPart',
           'startMillis': startDt.millisecondsSinceEpoch,
           'endMillis': endDt.millisecondsSinceEpoch,
           'reminderMinutes': leadMinutes,
@@ -254,8 +249,8 @@ class NotificationService {
     for (final exam in exams) {
       final startDt = exam.startDateTime;
       if (startDt == null) continue;
-      final endDt = exam.endDateTime ??
-          startDt.add(const Duration(minutes: 120));
+      final endDt =
+          exam.endDateTime ?? startDt.add(const Duration(minutes: 120));
       if (!endDt.isAfter(now)) continue;
       final room = exam.location.isEmpty ? '考场待定' : exam.location;
       final descParts = <String>[];
@@ -276,6 +271,7 @@ class NotificationService {
   }
 
   /// Syncs classes to System Calendar (requests permission if [requestPerm] is true).
+  @override
   Future<CalendarSyncResult> syncSystemCalendar(
     TimetableData data,
     AppRemoteConfig config, {
@@ -287,7 +283,8 @@ class NotificationService {
     if (requestPerm) {
       final granted = await NativeBridge.requestCalendarPermission();
       if (!granted) {
-        return const CalendarSyncResult(status: 'NO_PERMISSION', syncedCount: 0);
+        return const CalendarSyncResult(
+            status: 'NO_PERMISSION', syncedCount: 0);
       }
     }
     if (!data.hasAnyCourses && data.visibleExams.isEmpty) {
@@ -298,11 +295,13 @@ class NotificationService {
     return NativeBridge.syncCalendarEvents(events);
   }
 
+  @override
   Future<void> clearSystemCalendar() async {
     if (!_isAndroid) return;
     await NativeBridge.clearCalendarEvents();
   }
 
+  @override
   Future<CalendarTestResult> scheduleCalendarTest() async {
     if (!_isAndroid) {
       return const CalendarTestResult(status: 'UNSUPPORTED');
@@ -317,6 +316,7 @@ class NotificationService {
   /// Re-syncs BOTH reminder engines:
   /// 1. Native Kotlin AlarmManager (if [data.reminderEnabled])
   /// 2. System Calendar Contract (if [data.calendarReminderEnabled])
+  @override
   Future<int> rescheduleAll(
     TimetableData data,
     AppRemoteConfig config,
@@ -358,7 +358,8 @@ class NotificationService {
               int.tryParse(parts[0]) ?? 8,
               int.tryParse(parts[1]) ?? 0,
             );
-            final notifyAt = classStart.subtract(Duration(minutes: leadMinutes));
+            final notifyAt =
+                classStart.subtract(Duration(minutes: leadMinutes));
             if (!notifyAt.isAfter(now)) continue;
 
             final room = course.location.isEmpty ? '教室待定' : course.location;
@@ -378,9 +379,7 @@ class NotificationService {
         // 考试提醒：考前一晚 20:00 + 开考前 1 小时，独立 id 段与课表提醒互不冲突。
         final exams = [...data.visibleExams]..sort((a, b) {
             final byDate = a.date.compareTo(b.date);
-            return byDate != 0
-                ? byDate
-                : a.startTime.compareTo(b.startTime);
+            return byDate != 0 ? byDate : a.startTime.compareTo(b.startTime);
           });
         var examIndex = 0;
         for (final exam in exams) {
@@ -388,11 +387,9 @@ class NotificationService {
           final d = exam.dateOnly;
           if (d == null) continue;
           final place = exam.location.isEmpty ? '考场待定' : exam.location;
-          final seatPart =
-              exam.seat.isEmpty ? '' : ' · 座位 ${exam.seat}';
+          final seatPart = exam.seat.isEmpty ? '' : ' · 座位 ${exam.seat}';
           final start = exam.startDateTime;
-          final startLabel =
-              start != null ? '${exam.startTime} · ' : '';
+          final startLabel = start != null ? '${exam.startTime} · ' : '';
 
           final eve = DateTime(d.year, d.month, d.day, 20, 0)
               .subtract(const Duration(days: 1));
@@ -410,8 +407,7 @@ class NotificationService {
               alarms.add({
                 'id': 5000 + examIndex++,
                 'title': '1 小时后考试：${exam.subject}',
-                'body':
-                    '${exam.startTime} 开考 · $place$seatPart',
+                'body': '${exam.startTime} 开考 · $place$seatPart',
                 'triggerAtMillis': before.millisecondsSinceEpoch,
               });
             }

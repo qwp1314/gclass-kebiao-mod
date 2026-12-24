@@ -111,8 +111,7 @@ class TimetableData {
   bool get hasAnyCourses => courses.isNotEmpty || unslottedCourses.isNotEmpty;
 
   /// 未被用户删除的考试（已同步考试删除后留墓碑 isHidden，不展示不提醒）。
-  List<ExamItem> get visibleExams =>
-      exams.where((e) => !e.isHidden).toList();
+  List<ExamItem> get visibleExams => exams.where((e) => !e.isHidden).toList();
 
   bool isCourseHiddenOrExempt(CourseItem c) =>
       c.isHidden || exemptCourseNames.contains(c.name);
@@ -375,7 +374,9 @@ class TimetableData {
           fallbackConfig.semesterFallback.name,
       semesterStartMonday: json['semesterStartMonday'] as String? ??
           fallbackConfig.semesterFallback.startMonday,
-      totalWeeks: ((json['totalWeeks'] as num?)?.toInt() ?? fallbackConfig.semesterFallback.totalWeeks).clamp(1, 30),
+      totalWeeks: ((json['totalWeeks'] as num?)?.toInt() ??
+              fallbackConfig.semesterFallback.totalWeeks)
+          .clamp(1, 30),
       lastSyncedAt: json['lastSyncedAt'] != null
           ? DateTime.tryParse(json['lastSyncedAt'] as String)
           : null,

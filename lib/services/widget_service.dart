@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:home_widget/home_widget.dart';
+import '../core/contracts/widget_port.dart';
 import '../models/app_config.dart';
 import '../models/course.dart';
 import '../models/timetable_state.dart';
 
-class WidgetService {
+class WidgetService implements WidgetPort {
   static const String appGroupId = 'group.fun.arousx.gdbtukebiao';
   static const String androidNextWidget = 'NextClassWidgetProvider';
   static const String androidTodayListWidget = 'TodayListWidgetProvider';
@@ -28,6 +29,7 @@ class WidgetService {
     '周日',
   ];
 
+  @override
   Future<void> init() async {
     if (kIsWeb) return;
     try {
@@ -42,6 +44,7 @@ class WidgetService {
   Future<void> _syncChain = Future<void>.value();
 
   /// Pushes pre-computed Today / Tomorrow schedule snapshot to native Android & iOS widgets.
+  @override
   Future<void> syncWidgets(TimetableData data, AppRemoteConfig config) {
     _syncChain = _syncChain.then((_) => _syncWidgetsInner(data, config));
     return _syncChain;
@@ -139,9 +142,6 @@ class WidgetService {
     }
   }
 
-
-
-
   /// 整学期剩余日期的课表快照，key 为 yyyy-mm-dd。
   /// 学期内每一天都写键（无课写 '[]'），这样组件翻篇时能区分
   /// 「这天确实没课」和「快照里没有这天」，不会把无课日误判成过期。
@@ -153,8 +153,8 @@ class WidgetService {
   ) {
     final map = <String, String>{};
     // 学期最后一天：开学周一 + 总周数
-    final termEnd = data.startMondayDate
-        .add(Duration(days: data.totalWeeks * 7 - 1));
+    final termEnd =
+        data.startMondayDate.add(Duration(days: data.totalWeeks * 7 - 1));
     var d = today0;
     while (!d.isAfter(termEnd)) {
       map[_dateKey(d)] = _rowsJson(data.coursesForDate(d), config);

@@ -3,87 +3,10 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/types/feedback_types.dart';
 import 'native_bridge.dart';
 
-class FeedbackSubmitResult {
-  final bool ok;
-  final String message;
-  final String? id;
-
-  const FeedbackSubmitResult({
-    required this.ok,
-    required this.message,
-    this.id,
-  });
-}
-
-class MyFeedbackRecord {
-  final String id;
-  final String category;
-  final String message;
-  final String createdAt;
-  final String? reply;
-  final String? repliedAt;
-  final String? seenReplyAt;
-
-  const MyFeedbackRecord({
-    required this.id,
-    required this.category,
-    required this.message,
-    required this.createdAt,
-    this.reply,
-    this.repliedAt,
-    this.seenReplyAt,
-  });
-
-  bool get hasReply => reply != null && reply!.trim().isNotEmpty;
-
-  bool get hasUnreadReply {
-    if (!hasReply) return false;
-    final currentStamp =
-        (repliedAt != null && repliedAt!.isNotEmpty) ? repliedAt! : reply!;
-    return seenReplyAt != currentStamp;
-  }
-
-  MyFeedbackRecord copyWith({
-    String? reply,
-    String? repliedAt,
-    String? seenReplyAt,
-    bool clearReply = false,
-  }) {
-    return MyFeedbackRecord(
-      id: id,
-      category: category,
-      message: message,
-      createdAt: createdAt,
-      reply: clearReply ? null : (reply ?? this.reply),
-      repliedAt: clearReply ? null : (repliedAt ?? this.repliedAt),
-      seenReplyAt: clearReply ? null : (seenReplyAt ?? this.seenReplyAt),
-    );
-  }
-
-  factory MyFeedbackRecord.fromJson(Map<String, dynamic> json) {
-    return MyFeedbackRecord(
-      id: json['id'] as String? ?? '',
-      category: json['category'] as String? ?? '反馈',
-      message: json['message'] as String? ?? '',
-      createdAt: json['createdAt'] as String? ?? '',
-      reply: json['reply'] as String?,
-      repliedAt: json['repliedAt'] as String?,
-      seenReplyAt: json['seenReplyAt'] as String?,
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'category': category,
-        'message': message,
-        'createdAt': createdAt,
-        if (reply != null) 'reply': reply,
-        if (repliedAt != null) 'repliedAt': repliedAt,
-        if (seenReplyAt != null) 'seenReplyAt': seenReplyAt,
-      };
-}
+export '../core/types/feedback_types.dart';
 
 /// 反馈由 App 直接提交到项目仓库的 GitHub Issues（不跳浏览器）。
 /// 令牌构建时通过 --dart-define=GH_ISSUES_TOKEN=... 注入，仓库里不留明文。
@@ -187,7 +110,8 @@ class FeedbackService {
           .timeout(const Duration(seconds: 20));
 
       if (resp.statusCode == 201 || resp.statusCode == 200) {
-        final map = jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
+        final map =
+            jsonDecode(utf8.decode(resp.bodyBytes)) as Map<String, dynamic>;
         final number = (map['number'] as num?)?.toInt() ?? 0;
         final id = number > 0 ? '#$number' : 'issue';
         await _saveLocal(
@@ -198,9 +122,7 @@ class FeedbackService {
         );
         return FeedbackSubmitResult(
           ok: true,
-          message: number > 0
-              ? '已提交到你仓库的 Issues #$number'
-              : '已提交到你仓库的 Issues',
+          message: number > 0 ? '已提交到你仓库的 Issues #$number' : '已提交到你仓库的 Issues',
           id: id,
         );
       }

@@ -5,6 +5,7 @@ import 'package:gdbtu_kebiao/models/timetable_state.dart';
 import 'package:gdbtu_kebiao/ui/screens/exam_screen.dart';
 import 'package:gdbtu_kebiao/ui/theme/app_theme.dart';
 import 'package:gdbtu_kebiao/ui/widgets/exam_editor_sheet.dart';
+import 'package:gdbtu_kebiao/ui/widgets/wheel_time_picker.dart';
 
 void main() {
   test('ExamItem json roundtrip & time normalization', () {
@@ -47,8 +48,8 @@ void main() {
     expect(back.isHidden, isTrue);
     expect(back.source, ExamSource.synced);
     // 旧数据无新字段时默认 false
-    final legacy = ExamItem.fromJson(
-        {'id': 'a', 'subject': '科目', 'date': '2026-12-29'});
+    final legacy =
+        ExamItem.fromJson({'id': 'a', 'subject': '科目', 'date': '2026-12-29'});
     expect(legacy.isEditedByUser, isFalse);
     expect(legacy.isHidden, isFalse);
   });
@@ -136,8 +137,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('ExamEditorSheet fields render without overflow',
-      (tester) async {
+  testWidgets('ExamEditorSheet fields render without overflow', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.resetPhysicalSize);
@@ -163,5 +163,44 @@ void main() {
     expect(find.text('考试形式'), findsNothing);
     expect(find.text('考场号'), findsNothing);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('考试开始时间使用叠卡选择器并回填开始与结束时间', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: const Scaffold(
+        body: Align(
+          alignment: Alignment.bottomCenter,
+          child: ExamEditorSheet(),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final startField = find.byKey(const ValueKey('exam_start_time_field'));
+    await tester.ensureVisible(startField);
+    await tester.tap(startField);
+    await tester.pumpAndSettle();
+    expect(find.byType(WheelTimeRangePickerDialog), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('time_confirm_start')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextButton>(find.byKey(const ValueKey('time_confirm_end')))
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.byKey(const ValueKey('time_confirm_end')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WheelTimeRangePickerDialog), findsNothing);
+    expect(find.text('08:30'), findsOneWidget);
+    expect(find.text('10:30'), findsOneWidget);
   });
 }

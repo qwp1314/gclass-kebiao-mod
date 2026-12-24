@@ -124,8 +124,7 @@ class CourseDetailSheet extends StatelessWidget {
                   if (course.credits.isNotEmpty) '${course.credits} 学分',
                 ].join(' · '),
               ),
-            if (course.note.isNotEmpty)
-              _infoRow(context, '备注', course.note),
+            if (course.note.isNotEmpty) _infoRow(context, '备注', course.note),
             const SizedBox(height: 18),
             if (onExemptWholeCourse != null &&
                 course.source == CourseSource.synced) ...[

@@ -156,110 +156,111 @@ class _TodayScreenState extends State<TodayScreen> {
         // 外面这层 AnimatedSize 让高度跟着切页动画一起过渡，
         // 否则切完那一刻父级突然按新页重新算高度，下面的内容会“跳”一下。
         AnimatedSize(
-          duration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 450),
+          duration:
+              reduceMotion ? Duration.zero : const Duration(milliseconds: 450),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
           clipBehavior: Clip.none,
           child: AnimatedSwitcher(
-          // 今日/明日两页高度不同：默认布局是居中 Stack，新页面会按更高的那一页居中，
-          // 切换瞬间整块内容先往下掉再回位，看起来像“下沉又弹回”。改成顶部对齐。
-          layoutBuilder: (currentChild, previousChildren) => Stack(
-            alignment: Alignment.topCenter,
-            children: <Widget>[
-              ...previousChildren,
-              if (currentChild != null) currentChild,
-            ],
-          ),
-          // 切页过渡时长：定在 450ms
-          duration: reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 450),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, anim) {
-            final faded = FadeTransition(
-              opacity: anim,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: Offset(showingTomorrow ? 0.04 : -0.04, 0),
-                  end: Offset.zero,
-                ).animate(anim),
-                child: child,
-              ),
-            );
-            if (reduceMotion) {
-              return faded;
-            }
-            // 高斯模糊过渡：进入页 sigma 12→0，离开页 0→12（anim.value 走向相反），
-            // 两页都虚化后交叉淡入淡出，避免两页文字叠在一起发糊。
-            // 注意：这层包裹必须始终存在。早期版本在过渡末尾（sigma < 0.8 时）
-            // 直接返回子节点，导致子树换了父节点类型而被整棵重建，卡片里的
-            // 进度条等「入场动画」会从 0 再播一遍（看起来就是播两次）。
-            // 所以这里固定返回 ImageFiltered，只让 sigma 收到 0。
-            return AnimatedBuilder(
-              animation: anim,
-              child: faded,
-              builder: (context, inner) {
-                final sigma = (1 - anim.value) * 12.0;
-                return ImageFiltered(
-                  imageFilter: ImageFilter.blur(
-                    sigmaX: sigma,
-                    sigmaY: sigma,
-                    tileMode: TileMode.decal,
-                  ),
-                  child: inner,
-                );
-              },
-            );
-          },
-          child: Column(
-            key: ValueKey('${view.date.toIso8601String()}_${view.courses.length}'),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeroCard(context, view, nowMin),
-              const SizedBox(height: 18),
-              if (view.courses.isNotEmpty) ...[
-                Row(
-                  children: [
-                    Text(
-                      showingTomorrow
-                          ? '明天共 ${view.courses.length} 门课'
-                          : '今天共 ${view.courses.length} 门课',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.onSurfaceVariant,
-                      ),
+            // 今日/明日两页高度不同：默认布局是居中 Stack，新页面会按更高的那一页居中，
+            // 切换瞬间整块内容先往下掉再回位，看起来像“下沉又弹回”。改成顶部对齐。
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              alignment: Alignment.topCenter,
+              children: <Widget>[
+                ...previousChildren,
+                if (currentChild != null) currentChild,
+              ],
+            ),
+            // 切页过渡时长：定在 450ms
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 450),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) {
+              final faded = FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: Offset(showingTomorrow ? 0.04 : -0.04, 0),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              );
+              if (reduceMotion) {
+                return faded;
+              }
+              // 高斯模糊过渡：进入页 sigma 12→0，离开页 0→12（anim.value 走向相反），
+              // 两页都虚化后交叉淡入淡出，避免两页文字叠在一起发糊。
+              // 注意：这层包裹必须始终存在。早期版本在过渡末尾（sigma < 0.8 时）
+              // 直接返回子节点，导致子树换了父节点类型而被整棵重建，卡片里的
+              // 进度条等「入场动画」会从 0 再播一遍（看起来就是播两次）。
+              // 所以这里固定返回 ImageFiltered，只让 sigma 收到 0。
+              return AnimatedBuilder(
+                animation: anim,
+                child: faded,
+                builder: (context, inner) {
+                  final sigma = (1 - anim.value) * 12.0;
+                  return ImageFiltered(
+                    imageFilter: ImageFilter.blur(
+                      sigmaX: sigma,
+                      sigmaY: sigma,
+                      tileMode: TileMode.decal,
                     ),
-                    const Spacer(),
-                    if (widget.data.lastSyncedAt != null)
+                    child: inner,
+                  );
+                },
+              );
+            },
+            child: Column(
+              key: ValueKey(
+                  '${view.date.toIso8601String()}_${view.courses.length}'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeroCard(context, view, nowMin),
+                const SizedBox(height: 18),
+                if (view.courses.isNotEmpty) ...[
+                  Row(
+                    children: [
                       Text(
-                        '离线已缓存',
+                        showingTomorrow
+                            ? '明天共 ${view.courses.length} 门课'
+                            : '今天共 ${view.courses.length} 门课',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                ...List.generate(
-                  view.courses.length,
-                  (idx) => _buildTimelineCard(
-                    context,
-                    view.courses[idx],
-                    index: idx,
-                    isTomorrow: showingTomorrow,
-                    nowMin: nowMin,
-                    reduceMotion: reduceMotion,
+                      const Spacer(),
+                      if (widget.data.lastSyncedAt != null)
+                        Text(
+                          '离线已缓存',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color:
+                                scheme.onSurfaceVariant.withValues(alpha: 0.8),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 10),
+                  ...List.generate(
+                    view.courses.length,
+                    (idx) => _buildTimelineCard(
+                      context,
+                      view.courses[idx],
+                      index: idx,
+                      isTomorrow: showingTomorrow,
+                      nowMin: nowMin,
+                      reduceMotion: reduceMotion,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
         ),
 
         if (widget.data.unslottedCourses.isNotEmpty) ...[
@@ -424,9 +425,8 @@ class _TodayScreenState extends State<TodayScreen> {
         .withLightness((hsl.lightness * 0.42).clamp(0.14, 0.28))
         .withSaturation((hsl.saturation * 0.85).clamp(0.35, 0.85))
         .toColor();
-    final midTone = hsl
-        .withLightness((hsl.lightness * 0.74).clamp(0.28, 0.46))
-        .toColor();
+    final midTone =
+        hsl.withLightness((hsl.lightness * 0.74).clamp(0.28, 0.46)).toColor();
     final brightEnd = hsl
         .withHue((hsl.hue + 14) % 360)
         .withLightness((hsl.lightness * 0.96).clamp(0.42, 0.56))

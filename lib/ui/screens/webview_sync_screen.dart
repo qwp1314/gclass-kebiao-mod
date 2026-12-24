@@ -7,31 +7,10 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../../models/app_config.dart';
 import '../../models/course.dart';
 import '../../models/exam.dart';
+import '../../models/sync_payload.dart';
 import '../widgets/metaballs_loading.dart';
 
-class SyncPayload {
-  final List<CourseItem> courses;
-  final List<UnslottedCourse> unslottedCourses;
-  final List<ExamItem> exams;
-  final bool examsFound;
-  final String? semesterName;
-  final String? semesterStartMonday;
-  final int? totalWeeks;
-  final int? currentWeek;
-  final List<BellPeriod> bellSchedule;
-
-  const SyncPayload({
-    required this.courses,
-    required this.unslottedCourses,
-    this.exams = const [],
-    this.examsFound = false,
-    this.semesterName,
-    this.semesterStartMonday,
-    this.totalWeeks,
-    this.currentWeek,
-    this.bellSchedule = const [],
-  });
-}
+export '../../models/sync_payload.dart';
 
 class WebViewSyncScreen extends StatefulWidget {
   final AppRemoteConfig config;
@@ -299,7 +278,9 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
       if (item is Map) {
         try {
           final b = BellPeriod.fromJson(Map<String, dynamic>.from(item));
-          if (b.period > 0 && b.start.isNotEmpty && b.end.isNotEmpty) out.add(b);
+          if (b.period > 0 && b.start.isNotEmpty && b.end.isNotEmpty) {
+            out.add(b);
+          }
         } catch (_) {}
       }
     }
@@ -326,7 +307,8 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
     final b = StringBuffer();
     b.writeln('地址: ${m['href'] ?? ''}');
     b.writeln('匹配菜单: ${m['menuMatched'] ?? '(无)'}  点击成功: ${m['menuClicked']}');
-    b.writeln('切标签: ${m['tabClicked']} (候选${m['tabCandidates'] ?? 0})  点检索: ${m['searchClicked']}  等待${m['ticks'] ?? 0}轮');
+    b.writeln(
+        '切标签: ${m['tabClicked']} (候选${m['tabCandidates'] ?? 0})  点检索: ${m['searchClicked']}  等待${m['ticks'] ?? 0}轮');
     final menus = (m['menus'] as List?) ?? const [];
     b.writeln('菜单列表: ${menus.join(' / ')}');
     final docs = (m['docs'] as List?) ?? const [];
@@ -496,8 +478,7 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
           setState(() {
             _hideWebViewWithMetaBalls = true;
             _statusTitle = '正在后台读取考试安排';
-            _statusSubtitle =
-                examMsg.isNotEmpty ? examMsg : '课表已就绪，正在补全教务考试信息';
+            _statusSubtitle = examMsg.isNotEmpty ? examMsg : '课表已就绪，正在补全教务考试信息';
           });
           break;
 
@@ -553,8 +534,7 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
           // 只有全部学期/轮次都检索成功才算读全：部分失败（EXAM_ERROR 带
           // 部分数据、或 EXAM_DONE 但 failedRounds>0）时 examsFound=false，
           // 合并层保留上次同步的考试，避免失败轮次的旧考试被全量替换删掉。
-          final failedRounds =
-              (state['failedRounds'] as num?)?.toInt() ?? 0;
+          final failedRounds = (state['failedRounds'] as num?)?.toInt() ?? 0;
           final examsFound = stage == 'EXAM_DONE' && failedRounds == 0;
 
           if (courses.isEmpty && unslotted.isEmpty) {
@@ -769,8 +749,7 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
                       }
                     },
                     itemBuilder: (_) => [
-                      const PopupMenuItem(
-                          value: 'reload', child: Text('重新加载')),
+                      const PopupMenuItem(value: 'reload', child: Text('重新加载')),
                       const PopupMenuItem(
                           value: 'clear', child: Text('切换账号（清除登录态）')),
                       PopupMenuItem(
@@ -794,35 +773,38 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                  if (!showCover)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
-                      color: scheme.primaryContainer,
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.verified_user_outlined,
-                            size: 18,
-                            color: scheme.onPrimaryContainer,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _statusTitle,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: scheme.onPrimaryContainer,
-                              ),
+                        if (!showCover)
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 10),
+                            color: scheme.primaryContainer,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.verified_user_outlined,
+                                  size: 18,
+                                  color: scheme.onPrimaryContainer,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _statusTitle,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                      color: scheme.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  if (!showCover && _loadProgress > 0 && _loadProgress < 1)
-                    LinearProgressIndicator(value: _loadProgress, minHeight: 2),
+                        if (!showCover &&
+                            _loadProgress > 0 &&
+                            _loadProgress < 1)
+                          LinearProgressIndicator(
+                              value: _loadProgress, minHeight: 2),
                       ],
                     ),
                   ),
@@ -830,8 +812,7 @@ class _WebViewSyncScreenState extends State<WebViewSyncScreen> {
                     Expanded(
                       child: InAppWebView(
                         key: _webViewKey,
-                        initialUrlRequest:
-                            URLRequest(url: WebUri(_initialUrl)),
+                        initialUrlRequest: URLRequest(url: WebUri(_initialUrl)),
                         initialSettings: InAppWebViewSettings(
                           javaScriptEnabled: true,
                           domStorageEnabled: true,

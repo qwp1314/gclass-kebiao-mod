@@ -121,7 +121,8 @@ class SchoolUrls {
       pcCasLoginUrl: json['pcCasLoginUrl'] as String? ?? '',
       pcHomeMarker: json['pcHomeMarker'] as String? ?? '/frame/homes.action',
       pcTimetableUrl: json['pcTimetableUrl'] as String? ?? '',
-      pcTimetableMarker: json['pcTimetableMarker'] as String? ?? 'xkjg.wdkb.jsp',
+      pcTimetableMarker:
+          json['pcTimetableMarker'] as String? ?? 'xkjg.wdkb.jsp',
       pcExamUrl: json['pcExamUrl'] as String? ??
           'https://vpn.gdbtu.edu.cn/https/77726476706e69737468656265737421f7e44b8b247e6f547c1c9ce29d51367b5c4e/student/ksap.ksapb.html?menucode=S20403&bqflag=1',
       pcExamMarker: json['pcExamMarker'] as String? ?? 'ksap.ksapb.html',
@@ -180,30 +181,51 @@ class AppRemoteConfig {
   static const String campusDawang = 'dawang';
 
   static const List<BellPeriod> defaultXinghuBellSchedule = [
-    BellPeriod(period: 1, label: '第1节', section: '上午', start: '08:00', end: '08:45'),
-    BellPeriod(period: 2, label: '第2节', section: '上午', start: '08:55', end: '09:40'),
-    BellPeriod(period: 3, label: '第3节', section: '上午', start: '10:00', end: '10:45'),
-    BellPeriod(period: 4, label: '第4节', section: '上午', start: '10:55', end: '11:40'),
-    BellPeriod(period: 5, label: '第5节', section: '下午', start: '14:30', end: '15:15'),
-    BellPeriod(period: 6, label: '第6节', section: '下午', start: '15:25', end: '16:10'),
-    BellPeriod(period: 7, label: '第7节', section: '下午', start: '16:30', end: '17:15'),
-    BellPeriod(period: 8, label: '第8节', section: '下午', start: '17:25', end: '18:10'),
-    BellPeriod(period: 9, label: '第9节', section: '晚上', start: '19:30', end: '20:15'),
-    BellPeriod(period: 10, label: '第10节', section: '晚上', start: '20:25', end: '21:10'),
-    BellPeriod(period: 11, label: '第11节', section: '晚上', start: '21:20', end: '22:05'),
+    BellPeriod(
+        period: 1, label: '第1节', section: '上午', start: '08:00', end: '08:45'),
+    BellPeriod(
+        period: 2, label: '第2节', section: '上午', start: '08:55', end: '09:40'),
+    BellPeriod(
+        period: 3, label: '第3节', section: '上午', start: '10:00', end: '10:45'),
+    BellPeriod(
+        period: 4, label: '第4节', section: '上午', start: '10:55', end: '11:40'),
+    BellPeriod(
+        period: 5, label: '第5节', section: '下午', start: '14:30', end: '15:15'),
+    BellPeriod(
+        period: 6, label: '第6节', section: '下午', start: '15:25', end: '16:10'),
+    BellPeriod(
+        period: 7, label: '第7节', section: '下午', start: '16:30', end: '17:15'),
+    BellPeriod(
+        period: 8, label: '第8节', section: '下午', start: '17:25', end: '18:10'),
+    BellPeriod(
+        period: 9, label: '第9节', section: '晚上', start: '19:30', end: '20:15'),
+    BellPeriod(
+        period: 10, label: '第10节', section: '晚上', start: '20:25', end: '21:10'),
+    BellPeriod(
+        period: 11, label: '第11节', section: '晚上', start: '21:20', end: '22:05'),
   ];
 
   static const List<BellPeriod> defaultDawangBellSchedule = [
-    BellPeriod(period: 1, label: '第1节', section: '上午', start: '08:15', end: '09:00'),
-    BellPeriod(period: 2, label: '第2节', section: '上午', start: '09:05', end: '09:50'),
-    BellPeriod(period: 3, label: '第3节', section: '上午', start: '10:05', end: '10:50'),
-    BellPeriod(period: 4, label: '第4节', section: '上午', start: '10:55', end: '11:40'),
-    BellPeriod(period: 5, label: '第5节', section: '下午', start: '14:15', end: '15:00'),
-    BellPeriod(period: 6, label: '第6节', section: '下午', start: '15:05', end: '15:50'),
-    BellPeriod(period: 7, label: '第7节', section: '下午', start: '16:00', end: '16:45'),
-    BellPeriod(period: 8, label: '第8节', section: '下午', start: '16:50', end: '17:35'),
-    BellPeriod(period: 9, label: '第9节', section: '晚上', start: '19:30', end: '20:15'),
-    BellPeriod(period: 10, label: '第10节', section: '晚上', start: '20:20', end: '21:05'),
+    BellPeriod(
+        period: 1, label: '第1节', section: '上午', start: '08:15', end: '09:00'),
+    BellPeriod(
+        period: 2, label: '第2节', section: '上午', start: '09:05', end: '09:50'),
+    BellPeriod(
+        period: 3, label: '第3节', section: '上午', start: '10:05', end: '10:50'),
+    BellPeriod(
+        period: 4, label: '第4节', section: '上午', start: '10:55', end: '11:40'),
+    BellPeriod(
+        period: 5, label: '第5节', section: '下午', start: '14:15', end: '15:00'),
+    BellPeriod(
+        period: 6, label: '第6节', section: '下午', start: '15:05', end: '15:50'),
+    BellPeriod(
+        period: 7, label: '第7节', section: '下午', start: '16:00', end: '16:45'),
+    BellPeriod(
+        period: 8, label: '第8节', section: '下午', start: '16:50', end: '17:35'),
+    BellPeriod(
+        period: 9, label: '第9节', section: '晚上', start: '19:30', end: '20:15'),
+    BellPeriod(
+        period: 10, label: '第10节', section: '晚上', start: '20:20', end: '21:05'),
   ];
 
   final int schemaVersion;
@@ -249,9 +271,10 @@ class AppRemoteConfig {
     required String campusId,
     List<BellPeriod>? customBellSchedule,
   }) {
-    final effective = (customBellSchedule != null && customBellSchedule.isNotEmpty)
-        ? customBellSchedule
-        : defaultScheduleForCampus(campusId);
+    final effective =
+        (customBellSchedule != null && customBellSchedule.isNotEmpty)
+            ? customBellSchedule
+            : defaultScheduleForCampus(campusId);
     return AppRemoteConfig(
       schemaVersion: schemaVersion,
       configVersion: configVersion,
@@ -302,9 +325,8 @@ class AppRemoteConfig {
       () => CampusSchedulePreset(
         id: campusXinghu,
         name: '星湖校区',
-        bellSchedule: baseSchedule.isNotEmpty
-            ? baseSchedule
-            : defaultXinghuBellSchedule,
+        bellSchedule:
+            baseSchedule.isNotEmpty ? baseSchedule : defaultXinghuBellSchedule,
       ),
     );
     parsedCampuses.putIfAbsent(
