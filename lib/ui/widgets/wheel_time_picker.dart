@@ -3,6 +3,19 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'wheel_haptics.dart';
 
+/// 确认前冻结滚轮：惯性滚动未停时 jumpToItem 到当前选中项，
+/// 否则确认值已冻结、滚轮却继续转，卡面与已确认值对不上。
+void _freezeWheel(FixedExtentScrollController controller, int index) {
+  if (controller.hasClients) controller.jumpToItem(index);
+}
+
+/// 窄屏/分屏时把滚轮行整体等比缩小塞进可用宽度，避免 Row 溢出裁字。
+Widget _fitWheel(Widget child) {
+  return Center(
+    child: FittedBox(fit: BoxFit.scaleDown, child: child),
+  );
+}
+
 /// 通用滚轮选项。
 class WheelOption<T> {
   final T value;
@@ -112,8 +125,7 @@ class _WheelPeriodRangePickerDialogState
 
   late final AnimationController _animController;
   late final FixedExtentScrollController _startController;
-  late FixedExtentScrollController _endController;
-  final List<FixedExtentScrollController> _retiredEndControllers = [];
+  late final FixedExtentScrollController _endController;
 
   late int _startLoopIndex;
   late int _endLoopIndex;
@@ -165,9 +177,6 @@ class _WheelPeriodRangePickerDialogState
     _animController.dispose();
     _startController.dispose();
     _endController.dispose();
-    for (final c in _retiredEndControllers) {
-      c.dispose();
-    }
     super.dispose();
   }
 
@@ -185,18 +194,21 @@ class _WheelPeriodRangePickerDialogState
 
   void _confirmStart() {
     if (_animating || _showingEnd) return;
+    _freezeWheel(_startController, _startLoopIndex);
     WheelHaptics.tick();
     final startValue = _startValue;
     final nextEnd = math.max(_committedEnd, startValue);
     setState(() {
       _committedEnd = nextEnd;
       _endRangeStart = startValue;
-      _retiredEndControllers.add(_endController);
       final count = 12 - _endRangeStart;
       _endLoopIndex = _loopCycles ~/ 2 * count + (nextEnd - _endRangeStart);
-      _endController = FixedExtentScrollController(initialItem: _endLoopIndex);
       _animating = true;
     });
+    // 不换 controller：换 controller 时 Scrollable 会保留旧滚动位置像素，
+    // 新 initialItem 不生效，结束节会停在错误格。直接跳到新 index；
+    // _animating 已置位，jump 触发的 onChanged 会被 guard 吞掉。
+    _freezeWheel(_endController, _endLoopIndex);
     _animController.forward(from: 0).whenComplete(() {
       if (!mounted) return;
       setState(() {
@@ -208,6 +220,7 @@ class _WheelPeriodRangePickerDialogState
 
   void _confirmEnd() {
     if (_animating || !_showingEnd) return;
+    _freezeWheel(_endController, _endLoopIndex);
     WheelHaptics.tick();
     Navigator.of(context).pop(
       WheelPeriodSelection(start: _startValue, end: _endValue),
@@ -235,7 +248,7 @@ class _WheelPeriodRangePickerDialogState
     required String semanticsLabel,
     required ValueChanged<int> onChanged,
   }) {
-    return Stack(
+    return _fitWheel(Stack(
       alignment: Alignment.center,
       children: [
         Container(
@@ -260,7 +273,7 @@ class _WheelPeriodRangePickerDialogState
           onChanged: onChanged,
         ),
       ],
-    );
+    ));
   }
 
   @override
@@ -398,7 +411,13 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
   bool _animating = false;
   bool _showingEnd = false;
 
-  int get _minuteStep => widget.minuteStepFive ? 5 : 1;
+  /// 已有时间分钟不是 5 的倍数（如同步考试 09:02、自定义作息 08:42）时
+  /// 退回 1 分钟粒度：5 分钟取整会不操作也改值，23:58 还会回绕成 00:00。
+  int get _minuteStep => widget.minuteStepFive &&
+          widget.initialStart.minute % 5 == 0 &&
+          widget.initialEnd.minute % 5 == 0
+      ? 5
+      : 1;
   int get _startHour => _startHourLoopIndex % 24;
   int get _startMinute =>
       (_startMinuteLoopIndex % _minutes.length) * _minuteStep;
@@ -413,8 +432,8 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
     var minute = input.minute.clamp(0, 59);
     var minuteIndex = (minute / _minuteStep).round();
     if (minuteIndex >= _minutes.length) {
-      minuteIndex = 0;
-      hour = (hour + 1) % 24;
+      // 不跨午夜回绕：夹到最后一档。
+      minuteIndex = _minutes.length - 1;
     }
     final hourLoop = _loopCycles ~/ 2 * _hours.length + hour;
     final minuteLoop = _loopCycles ~/ 2 * _minutes.length + minuteIndex;
@@ -485,6 +504,8 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
 
   void _confirmStart() {
     if (_animating || _showingEnd) return;
+    _freezeWheel(_startHourController, _startHourLoopIndex);
+    _freezeWheel(_startMinuteController, _startMinuteLoopIndex);
     WheelHaptics.tick();
     setState(() => _animating = true);
     _animController.forward(from: 0).whenComplete(() {
@@ -498,6 +519,8 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
 
   void _confirmEnd() {
     if (_animating || !_showingEnd) return;
+    _freezeWheel(_endHourController, _endHourLoopIndex);
+    _freezeWheel(_endMinuteController, _endMinuteLoopIndex);
     WheelHaptics.tick();
     Navigator.of(context).pop(
       WheelTimeRangeSelection(start: _selectedStart, end: _selectedEnd),
@@ -525,7 +548,7 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
     final minuteKey = ValueKey(
       isEnd ? 'time_end_minute_wheel' : 'time_start_minute_wheel',
     );
-    return Stack(
+    return _fitWheel(Stack(
       alignment: Alignment.center,
       children: [
         Container(
@@ -581,7 +604,7 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
           ],
         ),
       ],
-    );
+    ));
   }
 
   @override
@@ -647,7 +670,9 @@ class _WheelTimePickerDialogState extends State<WheelTimePickerDialog> {
   late int _hourLoopIndex;
   late int _minuteLoopIndex;
 
-  int get _minuteStep => widget.minuteStepFive ? 5 : 1;
+  /// 同叠卡版：已有分钟非 5 倍数时用 1 分钟粒度，不静默取整。
+  int get _minuteStep =>
+      widget.minuteStepFive && widget.initialTime.minute % 5 == 0 ? 5 : 1;
 
   int get _selectedHour => _hourLoopIndex % _hours.length;
   int get _selectedMinuteIndex => _minuteLoopIndex % _minutes.length;
@@ -666,8 +691,7 @@ class _WheelTimePickerDialogState extends State<WheelTimePickerDialog> {
     var minute = widget.initialTime.minute.clamp(0, 59);
     var minuteIndex = (minute / _minuteStep).round();
     if (minuteIndex >= _minutes.length) {
-      minuteIndex = 0;
-      hour = (hour + 1) % 24;
+      minuteIndex = _minutes.length - 1;
     }
     _hourLoopIndex = _loopCycles ~/ 2 * _hours.length + hour;
     _minuteLoopIndex = _loopCycles ~/ 2 * _minutes.length + minuteIndex;
@@ -696,6 +720,8 @@ class _WheelTimePickerDialogState extends State<WheelTimePickerDialog> {
   }
 
   void _confirm() {
+    _freezeWheel(_hourController, _hourLoopIndex);
+    _freezeWheel(_minuteController, _minuteLoopIndex);
     Navigator.of(context).pop(
       TimeOfDay(hour: _selectedHour, minute: _selectedMinute),
     );
@@ -707,7 +733,7 @@ class _WheelTimePickerDialogState extends State<WheelTimePickerDialog> {
     return _PickerDialogFrame(
       title: widget.title,
       onConfirm: _confirm,
-      wheelContent: Stack(
+      wheelContent: _fitWheel(Stack(
         alignment: Alignment.center,
         children: [
           Container(
@@ -761,7 +787,7 @@ class _WheelTimePickerDialogState extends State<WheelTimePickerDialog> {
             ],
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -815,6 +841,7 @@ class _WheelOptionPickerDialogState<T>
   }
 
   void _confirm() {
+    _freezeWheel(_controller, _selectedLoopIndex);
     Navigator.of(context).pop(widget.options[_selectedIndex].value);
   }
 
@@ -824,7 +851,7 @@ class _WheelOptionPickerDialogState<T>
     return _PickerDialogFrame(
       title: widget.title,
       onConfirm: _confirm,
-      wheelContent: Stack(
+      wheelContent: _fitWheel(Stack(
         alignment: Alignment.center,
         children: [
           Container(
@@ -848,7 +875,7 @@ class _WheelOptionPickerDialogState<T>
             onChanged: _onChanged,
           ),
         ],
-      ),
+      )),
     );
   }
 }
@@ -1034,7 +1061,8 @@ class _StackedPickerShell<T> extends StatelessWidget {
 
   static Widget _dimmed(Widget child, double factor) {
     final d = _clamp01(factor);
-    if (d >= 0.995) return child;
+    // 始终保留 ColorFiltered 这一层：中途插入/移除会让子树 remount，
+    // 滚轮 ScrollPosition 重置回 initialItem，卡面显示初始值。
     return ColorFiltered(
       colorFilter: ColorFilter.matrix(<double>[
         d,
@@ -1063,6 +1091,7 @@ class _StackedPickerShell<T> extends StatelessWidget {
   }
 
   static Widget _layer({
+    required Key key,
     required Widget card,
     required bool active,
     required double dx,
@@ -1084,6 +1113,7 @@ class _StackedPickerShell<T> extends StatelessWidget {
     );
     content = _dimmed(content, dim);
     return Transform.translate(
+      key: key,
       offset: Offset(dx, dy),
       child: Transform.rotate(
         angle: rotationDegrees * math.pi / 180,
@@ -1146,22 +1176,29 @@ class _StackedPickerShell<T> extends StatelessWidget {
                       final startActive = !animating && !showingEnd;
                       final endActive = !animating && showingEnd;
 
-                      final layers = <Widget>[];
-                      // 1) 开始页从底部栈尾沿原路返回（始终在结束页后面）
-                      if (t >= 0.38) {
-                        layers.add(_layer(
-                          card: buildStartCard(cardWidth, 2.0, false),
-                          active: false,
-                          dx: exitDx * inP,
-                          dy: 130 * inP + _tailOffset * inV,
-                          scale: 1 - 0.06 * inP,
-                          rotationDegrees: 9 * inP,
-                          dim: 1 - 0.14 * inP,
-                        ));
-                      }
-
-                      // 2) 结束页
-                      layers.add(_layer(
+                      // 两张卡始终留在树中并带 key 换位：中途移出再插入
+                      // 会销毁滚轮 ScrollableState，重新 attach 时按
+                      // controller.initialItem 初始化，返回途中卡面
+                      // 显示打开弹窗时的初始值而非用户刚选的值。
+                      final returning = t >= 0.38;
+                      final startLayer = _layer(
+                        key: const ValueKey('stack_start_card'),
+                        card: buildStartCard(
+                          cardWidth,
+                          returning ? 2.0 : 6.0,
+                          startActive,
+                        ),
+                        active: startActive,
+                        dx: exitDx * (returning ? inP : outP),
+                        dy: returning
+                            ? 130 * inP + _tailOffset * inV
+                            : 130 * outP,
+                        scale: 1 - 0.06 * (returning ? inP : outP),
+                        rotationDegrees: 9 * (returning ? inP : outP),
+                        dim: returning ? 1 - 0.14 * inP : 1 - 0.05 * outP,
+                      );
+                      final endLayer = _layer(
+                        key: const ValueKey('stack_end_card'),
                         card: buildEndCard(cardWidth, endElevation, endActive),
                         active: endActive,
                         dx: 0,
@@ -1169,20 +1206,12 @@ class _StackedPickerShell<T> extends StatelessWidget {
                         scale: endScale,
                         rotationDegrees: 0,
                         dim: endDim,
-                      ));
-
-                      // 3) 开始页前卡：完全滑出左侧
-                      if (t < 0.36) {
-                        layers.add(_layer(
-                          card: buildStartCard(cardWidth, 6.0, startActive),
-                          active: startActive,
-                          dx: exitDx * outP,
-                          dy: 130 * outP,
-                          scale: 1 - 0.06 * outP,
-                          rotationDegrees: 9 * outP,
-                          dim: 1 - 0.05 * outP,
-                        ));
-                      }
+                      );
+                      // 滑出阶段开始卡在前，返回阶段藏到结束卡后面；
+                      // 0.36~0.38 之间开始卡已完全滑出屏幕，换位不可见。
+                      final layers = returning
+                          ? [startLayer, endLayer]
+                          : [endLayer, startLayer];
 
                       return Stack(
                         alignment: Alignment.center,

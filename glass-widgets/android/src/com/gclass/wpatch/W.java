@@ -43,6 +43,20 @@ final class W {
     }
 
     /**
+     * 只看深浅色是否已切换、不记录。只刷新小卡的路径用它：
+     * 若在这里 note 掉，大卡的心跳/Application 就看不到这次切换，
+     * 不会整卡重建+notify 两页，隐藏页列表会继续空着。
+     */
+    static synchronized boolean uiModeChanged(Context c, int mode) {
+        if (mode == Configuration.UI_MODE_NIGHT_UNDEFINED) {
+            return false;
+        }
+        int last = prefs(c).getInt("widget_ui_mode",
+                Configuration.UI_MODE_NIGHT_UNDEFINED);
+        return last != Configuration.UI_MODE_NIGHT_UNDEFINED && last != mode;
+    }
+
+    /**
      * 记录深浅色模式，返回 true 表示这次确实从深色切到了浅色（或反向）。
      * 首次记录只存基线，不算切换，避免刚装完就整卡重建。
      */

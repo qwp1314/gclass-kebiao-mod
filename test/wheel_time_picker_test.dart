@@ -169,4 +169,114 @@ void main() {
     expect(result!.start, const TimeOfDay(hour: 9, minute: 30));
     expect(result!.end, const TimeOfDay(hour: 11, minute: 30));
   });
+
+  testWidgets('已有分钟非 5 倍数时不取整，23:58 不回绕成 00:00', (tester) async {
+    for (final initial in [
+      const TimeOfDay(hour: 8, minute: 42),
+      const TimeOfDay(hour: 23, minute: 58),
+    ]) {
+      TimeOfDay? result;
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  result = await showWheelTimePicker(
+                    ctx,
+                    initialTime: initial,
+                  );
+                },
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确定'));
+      await tester.pumpAndSettle();
+      expect(result, initial);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('叠卡返回途中开始卡滚轮位置不重置回初始值', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: Builder(
+          builder: (ctx) => Center(
+            child: ElevatedButton(
+              onPressed: () => showWheelTimeRangePicker(
+                ctx,
+                initialStart: const TimeOfDay(hour: 8, minute: 30),
+                initialEnd: const TimeOfDay(hour: 10, minute: 30),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    FixedExtentScrollController startHourController() => tester
+        .widget<ListWheelScrollView>(
+          find.descendant(
+            of: find.byKey(const ValueKey('time_start_hour_wheel')),
+            matching: find.byType(ListWheelScrollView),
+          ),
+        )
+        .controller as FixedExtentScrollController;
+
+    final controller = startHourController();
+    final target = controller.selectedItem + 1;
+    controller.jumpToItem(target);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('time_confirm_start')));
+    // 动画中段（开始卡已滑出并在返回途中）滚轮位置应保持用户选的值
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(startHourController().selectedItem, target);
+    await tester.pumpAndSettle();
+    expect(startHourController().selectedItem, target);
+  });
+
+  testWidgets('窄屏下时间滚轮不溢出', (tester) async {
+    tester.view.physicalSize = const Size(280, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.light(),
+      home: Scaffold(
+        body: Builder(
+          builder: (ctx) => Center(
+            child: ElevatedButton(
+              onPressed: () => showWheelTimePicker(
+                ctx,
+                initialTime: const TimeOfDay(hour: 8, minute: 30),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(WheelTimePickerDialog), findsOneWidget);
+  });
 }

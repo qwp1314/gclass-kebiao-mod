@@ -9,7 +9,16 @@ class WheelHaptics {
   static const MethodChannel _channel =
       MethodChannel('com.arousx.gdbtu_kebiao/native');
 
+  /// 最小震动间隔：快速甩动滚轮时格子通过间隔可小于单次震动时长，
+  /// 不节流会连续重启马达变成持续嗡鸣、且平台通道调用堆积。
+  static const Duration _minInterval = Duration(milliseconds: 35);
+  static DateTime? _lastTickAt;
+
   static Future<void> tick() async {
+    final now = DateTime.now();
+    final last = _lastTickAt;
+    if (last != null && now.difference(last) < _minInterval) return;
+    _lastTickAt = now;
     try {
       final ok = await _channel.invokeMethod<bool>(
         'vibrate',

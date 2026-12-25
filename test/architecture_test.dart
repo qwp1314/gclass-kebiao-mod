@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// 架构守卫：用静态规则锁住分层方向，防止后续改动重新引入反向依赖。
 void main() {
-  final lib = Directory('lib');
+  // 必须用绝对路径：相对路径形如 lib/domain/...，
+  // 匹配不上下面 '/lib/domain/' 等判定串，守卫会全部空转恒绿。
+  final lib = Directory('lib').absolute;
   final files = lib
       .listSync(recursive: true)
       .whereType<File>()
@@ -24,10 +26,11 @@ void main() {
 
   String resolvedPath(File file, String uri) {
     if (uri.startsWith('package:gdbtu_kebiao/')) {
-      return '${Directory.current.path}/lib/${uri.substring('package:gdbtu_kebiao/'.length)}';
+      return '${Directory.current.path}/lib/${uri.substring('package:gdbtu_kebiao/'.length)}'
+          .replaceAll('\\', '/');
     }
     if (uri.startsWith('package:') || uri.startsWith('dart:')) return uri;
-    return file.uri.resolve(uri).toFilePath();
+    return file.uri.resolve(uri).toFilePath().replaceAll('\\', '/');
   }
 
   test('domain 层不依赖 Flutter、UI、具体服务或基础设施', () {
@@ -54,6 +57,12 @@ void main() {
   test('application 层只依赖 contracts/domain/models，不依赖 UI 或具体实现', () {
     final violations = <String>[];
     for (final f in files.where((f) => f.path.contains('/lib/application/'))) {
+      // AppScope 是 InheritedWidget 挂载点，天然需要 widgets，明确豁免。
+      if (f.path
+          .replaceAll('\\', '/')
+          .endsWith('/lib/application/app_scope.dart')) {
+        continue;
+      }
       for (final raw in importsOf(f)) {
         if (raw.startsWith('package:flutter/material.dart') ||
             raw.startsWith('package:flutter/widgets.dart') ||
@@ -114,7 +123,9 @@ void main() {
     final violations = <String>[];
     for (final f in files) {
       final normalized = f.path.replaceAll('\\', '/');
+      // services/ 是旧 import 兼容转发层，允许其 export infrastructure 实现。
       if (normalized.contains('/lib/infrastructure/') ||
+          normalized.contains('/lib/services/') ||
           normalized.endsWith('/lib/app.dart')) {
         continue;
       }

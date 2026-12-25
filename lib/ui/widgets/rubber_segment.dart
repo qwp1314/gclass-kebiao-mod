@@ -78,6 +78,11 @@ class _RubberSegmentState<T> extends State<RubberSegment<T>>
 
   double _innerWidth = 0;
   int _committedIndex = 0;
+
+  /// LayoutBuilder 里同步滑块边缘时置位：赋值会同步通知 listener，
+  /// 若 listener 在 build/layout 阶段 setState 会抛
+  /// 「setState() or markNeedsBuild() called during build」。
+  bool _syncingEdges = false;
   int _gen = 0;
   Timer? _handoffTimer;
 
@@ -124,7 +129,7 @@ class _RubberSegmentState<T> extends State<RubberSegment<T>>
   }
 
   void _onEdgeTick() {
-    if (mounted) setState(() {});
+    if (mounted && !_syncingEdges) setState(() {});
   }
 
   double _slotLeft(int index) {
@@ -435,8 +440,11 @@ class _RubberSegmentState<T> extends State<RubberSegment<T>>
 
           if ((nextInnerW - _innerWidth).abs() > 0.5 && nextInnerW > 0) {
             _innerWidth = nextInnerW;
+            // 本帧 builder 随后就用新边缘值绘制，无需再 setState。
+            _syncingEdges = true;
             _edgeL.value = _slotLeft(_committedIndex);
             _edgeR.value = _slotRight(_committedIndex);
+            _syncingEdges = false;
           }
 
           final l = _edgeL.value.clamp(0.0, _innerWidth);

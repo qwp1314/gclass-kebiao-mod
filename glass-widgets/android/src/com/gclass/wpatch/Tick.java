@@ -100,7 +100,10 @@ final class Tick {
 
     private static void refreshSmallInner(Context c) {
         W.rollover(c);
-        boolean uiModeChanged = W.noteUiMode(c, W.uiMode(c));
+        // 只 peek 不 note：这条路径只刷小卡，记掉切换会让大卡的心跳
+        // 兜底失效（不整卡重建、不 notify 两页）。大卡由心跳/Application
+        // 的 note 路径处理，最迟下一分钟恢复。
+        boolean uiModeChanged = W.uiModeChanged(c, W.uiMode(c));
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
         refreshSmallIds(c, mgr, small, uiModeChanged);

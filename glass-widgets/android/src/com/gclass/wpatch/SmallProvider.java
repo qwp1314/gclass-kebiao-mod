@@ -16,7 +16,9 @@ public class SmallProvider extends AppWidgetProvider {
     public void onUpdate(Context c, AppWidgetManager mgr, int[] ids) {
         try {
             W.rollover(c);
-            W.noteUiMode(c, W.uiMode(c));
+            // 不在这里 noteUiMode：结果被丢弃却会把深浅色切换记掉，
+            // 大卡随后就看不到变化、不会 notify 两页列表（隐藏页仍空）。
+            // 小卡 onUpdate 本来就无条件整卡重建，不需要这个标记。
         } catch (Throwable ignored) {
         }
         for (int id : ids) {

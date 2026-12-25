@@ -369,4 +369,46 @@ assert.equal(result.unslottedCourses[0].timeLocation, '1-16周');
   assert.equal(bad.semesterName, '2026-2027学年第一学期');
 }
 
+// 8. 菜单点击后个人课表页没加载：重试帧必须是 WAITING_REPORT，
+// 不能是 WAITING_HOMEPAGE（Dart 首页等待计数到 5 会抢先直跳，
+// 跳过「先重试一次再直跳」）。
+{
+  const deskDoc = {
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    body: { textContent: '' },
+  };
+  globalThis.window = {
+    location: { href: 'https://vpn.example/frame/homes.action' },
+    __GDBTU_CLICKED_S203__: true,
+    __GDBTU_CLICKED_KB__: true,
+    __GDBTU_KB_CLICK_AT__: Date.now() - 4000,
+    __GDBTU_KB_CLICK_TRIES__: 1,
+  };
+  globalThis.document = {
+    title: '',
+    body: { textContent: '' },
+    getElementById: (id) =>
+      id === 'frmDesk' ? { contentDocument: deskDoc } : null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  const cfg = {
+    urls: {
+      pcHomeMarker: '/frame/homes.action',
+      pcTimetableUrl: 'https://vpn.example/student/xkjg.wdkb.jsp?menucode=S20301',
+    },
+  };
+  const retry = parser.probeWebViewState(cfg, 'timetable');
+  assert.equal(retry.stage, 'WAITING_REPORT');
+  assert.equal(globalThis.window.__GDBTU_CLICKED_S203__, false);
+  // 下一轮探针走未点击分支：菜单仍找不到时才给首页直跳兜底
+  const waiting = parser.probeWebViewState(cfg, 'timetable');
+  assert.equal(waiting.stage, 'WAITING_HOMEPAGE');
+  assert.equal(waiting.fallbackUrl, cfg.urls.pcTimetableUrl);
+  delete globalThis.window;
+  delete globalThis.document;
+}
+
 console.log('ALL PARSER TESTS PASSED! Parsed courses:', result.courses.length, 'Unslotted:', result.unslottedCourses.length);

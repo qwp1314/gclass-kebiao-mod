@@ -1,6 +1,6 @@
 /**
  * GDBTU (广东工商职业技术大学) Kingo PC Timetable Parser & Auto-Sync Helper
- * Version: 2026.12.21.1
+ * Version: 2026.12.22.1
  *
  * Runs locally inside the Flutter InAppWebView. Zero credentials or PII are ever
  * collected or transmitted outside the device.
@@ -2280,11 +2280,12 @@
         }
         window.__GDBTU_CLICKED_S203__ = false;
         window.__GDBTU_CLICKED_KB__ = false;
-        return {
-          stage: 'WAITING_HOMEPAGE',
-          href,
-          fallbackUrl: getTimetableFallbackUrl(urls),
-        };
+        // 返回 WAITING_REPORT 而不是 WAITING_HOMEPAGE：Dart 侧首页
+        // 等待计数到 5 就直接直跳个人课表页，若校历读取已耗掉几轮，
+        // 这一帧会抢在重试点击之前直跳（直跳可能过不了青果的
+        // Referer/frame 检查），与「先重试一次再直跳」相悖。
+        // 下一轮探针走未点击分支重新点菜单。
+        return { stage: 'WAITING_REPORT', href };
       }
       return { stage: 'WAITING_REPORT', href };
     }
@@ -2361,7 +2362,7 @@
   }
 
   const api = {
-    version: '2026.12.21.2',
+    version: '2026.12.22.1',
     expandWeeks,
     parseCourseBlockHtml,
     parseKingoReportDocument,
