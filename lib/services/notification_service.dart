@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import '../core/contracts/reminder_port.dart';
+import '../domain/services/reminder_grouping.dart';
 import '../models/app_config.dart';
 import '../models/timetable_state.dart';
 import 'native_bridge.dart';
@@ -345,33 +346,34 @@ class NotificationService implements ReminderPort {
         for (var dayOffset = 0; dayOffset < 10; dayOffset++) {
           if (alarms.length >= _maxPendingNotifications) break;
           final date = today.add(Duration(days: dayOffset));
-          final dayCourses = data.coursesForDate(date);
-          for (final course in dayCourses) {
+          final reminders = buildBigSectionReminders(
+            courses: data.coursesForDate(date),
+            config: config,
+            date: date,
+            leadMinutes: leadMinutes,
+          );
+          for (final reminder in reminders) {
             if (alarms.length >= _maxPendingNotifications) break;
-            final bell = config.periodOf(course.startPeriod);
-            if (bell == null) continue;
-            final parts = bell.start.split(':');
-            final classStart = DateTime(
-              date.year,
-              date.month,
-              date.day,
-              int.tryParse(parts[0]) ?? 8,
-              int.tryParse(parts[1]) ?? 0,
-            );
-            final notifyAt =
-                classStart.subtract(Duration(minutes: leadMinutes));
-            if (!notifyAt.isAfter(now)) continue;
-
-            final room = course.location.isEmpty ? '教室待定' : course.location;
-            final periodLabel = course.startPeriod == course.endPeriod
-                ? '第${course.startPeriod}节'
-                : '${course.startPeriod}-${course.endPeriod}节';
+            if (!reminder.notifyAt.isAfter(now)) continue;
+            final livePeriods = reminder.parts
+                .map((p) => p.periodLabel)
+                .toSet()
+                .join('、');
 
             alarms.add({
               'id': 1000 + alarms.length,
-              'title': '$leadMinutes分钟后上课：${course.name}',
-              'body': '${bell.start} · $periodLabel · $room',
-              'triggerAtMillis': notifyAt.millisecondsSinceEpoch,
+              'title': reminder.title,
+              'body': reminder.body,
+              'triggerAtMillis': reminder.notifyAt.millisecondsSinceEpoch,
+              'live': {
+                'course': reminder.courseLabel,
+                'time': reminder.startTime,
+                'period': livePeriods,
+                'room': reminder.roomLabel,
+                'leadMinutes': leadMinutes,
+                'startAtMillis': reminder.classStart.millisecondsSinceEpoch,
+                'endAtMillis': reminder.liveEndAt.millisecondsSinceEpoch,
+              },
             });
           }
         }
@@ -442,35 +444,30 @@ class NotificationService implements ReminderPort {
     for (var dayOffset = 0; dayOffset < 10; dayOffset++) {
       if (scheduledCount >= _maxPendingNotifications) break;
       final date = today.add(Duration(days: dayOffset));
-      final dayCourses = data.coursesForDate(date);
+      final reminders = buildBigSectionReminders(
+        courses: data.coursesForDate(date),
+        config: config,
+        date: date,
+        leadMinutes: leadMinutes,
+      );
 
-      for (final course in dayCourses) {
+      for (final reminder in reminders) {
         if (scheduledCount >= _maxPendingNotifications) break;
-        final bell = config.periodOf(course.startPeriod);
-        if (bell == null) continue;
-
-        final parts = bell.start.split(':');
-        final classStart = tz.TZDateTime(
+        final notifyAt = tz.TZDateTime(
           tz.local,
-          date.year,
-          date.month,
-          date.day,
-          int.tryParse(parts[0]) ?? 8,
-          int.tryParse(parts[1]) ?? 0,
+          reminder.notifyAt.year,
+          reminder.notifyAt.month,
+          reminder.notifyAt.day,
+          reminder.notifyAt.hour,
+          reminder.notifyAt.minute,
         );
-        final notifyAt = classStart.subtract(Duration(minutes: leadMinutes));
         if (!notifyAt.isAfter(now)) continue;
-
-        final room = course.location.isEmpty ? '教室待定' : course.location;
-        final periodLabel = course.startPeriod == course.endPeriod
-            ? '第${course.startPeriod}节'
-            : '${course.startPeriod}-${course.endPeriod}节';
 
         try {
           await _plugin.zonedSchedule(
             1000 + scheduledCount,
-            '$leadMinutes分钟后上课：${course.name}',
-            '${bell.start} · $periodLabel · $room',
+            reminder.title,
+            reminder.body,
             notifyAt,
             details,
             androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
