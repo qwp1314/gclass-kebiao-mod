@@ -21,6 +21,8 @@ class SettingsScreen extends StatefulWidget {
   final Future<CalendarSyncResult> Function(bool enabled)
       onCalendarReminderToggled;
   final ValueChanged<int> onReminderMinutesChanged;
+  final ValueChanged<bool> onLiveWindowToggled;
+  final ValueChanged<int> onLiveWindowLeadChanged;
   final Future<TestReminderResult> Function() onSendTestReminder;
   final Future<CalendarTestResult> Function() onSendCalendarTestReminder;
   final ValueChanged<bool> onShowNonCurrentWeekChanged;
@@ -41,6 +43,8 @@ class SettingsScreen extends StatefulWidget {
     required this.onReminderToggled,
     required this.onCalendarReminderToggled,
     required this.onReminderMinutesChanged,
+    required this.onLiveWindowToggled,
+    required this.onLiveWindowLeadChanged,
     required this.onSendTestReminder,
     required this.onSendCalendarTestReminder,
     required this.onShowNonCurrentWeekChanged,
@@ -629,6 +633,45 @@ class _SettingsScreenState extends State<SettingsScreen>
                               ],
                               value: data.reminderMinutesBefore,
                               onChanged: widget.onReminderMinutesChanged,
+                            ),
+                          ],
+                        ),
+                      ),
+                    const Divider(height: 1),
+                    SwitchListTile(
+                      title: const Text('实况窗 / 常驻倒计时'),
+                      subtitle: Text(
+                        !_diag.notificationsEnabled
+                            ? '系统通知权限未开启，开启后才能显示实况窗'
+                            : '课前挂到状态栏胶囊与锁屏（华为实况窗），无权益时以常驻通知显示倒计时',
+                      ),
+                      value: data.liveWindowEnabled,
+                      onChanged: widget.onLiveWindowToggled,
+                    ),
+                    if (data.liveWindowEnabled)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '实况窗提前出现',
+                              style: TextStyle(fontSize: 12.5),
+                            ),
+                            const SizedBox(height: 8),
+                            RubberSegment<int>(
+                              expand: true,
+                              height: 36,
+                              fontSize: 12.5,
+                              radius: 10,
+                              inset: 3,
+                              items: const [
+                                RubberSegmentItem(value: 15, label: '15分'),
+                                RubberSegmentItem(value: 30, label: '30分'),
+                                RubberSegmentItem(value: 60, label: '60分'),
+                              ],
+                              value: data.liveWindowLeadMinutes,
+                              onChanged: widget.onLiveWindowLeadChanged,
                             ),
                           ],
                         ),

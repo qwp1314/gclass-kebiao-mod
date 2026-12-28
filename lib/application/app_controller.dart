@@ -61,7 +61,9 @@ class AppController extends ChangeNotifier {
     await _notificationService.init();
     await _widgetService.syncWidgets(_data, config);
     if ((_data.hasAnyCourses || _data.visibleExams.isNotEmpty) &&
-        (_data.reminderEnabled || _data.calendarReminderEnabled)) {
+        (_data.reminderEnabled ||
+            _data.calendarReminderEnabled ||
+            _data.liveWindowEnabled)) {
       await _notificationService.rescheduleAll(_data, config);
     }
 
@@ -351,6 +353,22 @@ class AppController extends ChangeNotifier {
     _data = _data.copyWith(
       reminderEnabled: enabled ?? _data.reminderEnabled,
       reminderMinutesBefore: minutesBefore ?? _data.reminderMinutesBefore,
+    );
+    await _storageService.saveTimetable(_data);
+    notifyListeners();
+    await _notificationService.rescheduleAll(_data, config);
+  }
+
+  Future<void> updateLiveWindowSettings({
+    bool? enabled,
+    int? leadMinutes,
+  }) async {
+    if (enabled == true) {
+      await _notificationService.requestPermission();
+    }
+    _data = _data.copyWith(
+      liveWindowEnabled: enabled ?? _data.liveWindowEnabled,
+      liveWindowLeadMinutes: leadMinutes ?? _data.liveWindowLeadMinutes,
     );
     await _storageService.saveTimetable(_data);
     notifyListeners();

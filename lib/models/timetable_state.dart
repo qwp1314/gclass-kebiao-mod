@@ -75,6 +75,8 @@ class TimetableData {
   final bool reminderEnabled;
   final bool calendarReminderEnabled;
   final int reminderMinutesBefore;
+  final bool liveWindowEnabled;
+  final int liveWindowLeadMinutes;
   final bool showNonCurrentWeekInGrid;
   final bool hasCompletedOnboarding;
 
@@ -93,6 +95,8 @@ class TimetableData {
     this.reminderEnabled = true,
     this.calendarReminderEnabled = false,
     this.reminderMinutesBefore = 15,
+    this.liveWindowEnabled = true,
+    this.liveWindowLeadMinutes = 30,
     this.showNonCurrentWeekInGrid = false,
     this.hasCompletedOnboarding = false,
   });
@@ -306,6 +310,8 @@ class TimetableData {
     bool? reminderEnabled,
     bool? calendarReminderEnabled,
     int? reminderMinutesBefore,
+    bool? liveWindowEnabled,
+    int? liveWindowLeadMinutes,
     bool? showNonCurrentWeekInGrid,
     bool? hasCompletedOnboarding,
   }) {
@@ -332,6 +338,9 @@ class TimetableData {
           calendarReminderEnabled ?? this.calendarReminderEnabled,
       reminderMinutesBefore:
           reminderMinutesBefore ?? this.reminderMinutesBefore,
+      liveWindowEnabled: liveWindowEnabled ?? this.liveWindowEnabled,
+      liveWindowLeadMinutes:
+          liveWindowLeadMinutes ?? this.liveWindowLeadMinutes,
       showNonCurrentWeekInGrid:
           showNonCurrentWeekInGrid ?? this.showNonCurrentWeekInGrid,
       hasCompletedOnboarding:
@@ -396,6 +405,9 @@ class TimetableData {
           json['calendarReminderEnabled'] as bool? ?? false,
       reminderMinutesBefore:
           (json['reminderMinutesBefore'] as num?)?.toInt() ?? 15,
+      liveWindowEnabled: json['liveWindowEnabled'] as bool? ?? true,
+      liveWindowLeadMinutes:
+          ((json['liveWindowLeadMinutes'] as num?)?.toInt() ?? 30).clamp(5, 120),
       showNonCurrentWeekInGrid:
           json['showNonCurrentWeekInGrid'] as bool? ?? false,
       hasCompletedOnboarding: json['hasCompletedOnboarding'] as bool? ??
@@ -470,6 +482,8 @@ class TimetableData {
         'reminderEnabled': reminderEnabled,
         'calendarReminderEnabled': calendarReminderEnabled,
         'reminderMinutesBefore': reminderMinutesBefore,
+        'liveWindowEnabled': liveWindowEnabled,
+        'liveWindowLeadMinutes': liveWindowLeadMinutes,
         'showNonCurrentWeekInGrid': showNonCurrentWeekInGrid,
         'hasCompletedOnboarding': hasCompletedOnboarding,
       };

@@ -6,6 +6,7 @@ import '../core/contracts/reminder_port.dart';
 import '../domain/services/reminder_grouping.dart';
 import '../models/app_config.dart';
 import '../models/timetable_state.dart';
+import 'live_window_service.dart';
 import 'native_bridge.dart';
 
 export '../core/types/platform_results.dart' show TestReminderResult;
@@ -420,6 +421,9 @@ class NotificationService implements ReminderPort {
       } else {
         await NativeBridge.cancelNativeAlarms();
       }
+
+      // Engine 3: Huawei live window / ongoing notification plan.
+      await LiveWindowService.sync(data, config);
 
       // Engine 2: System Calendar Reminder Sync (silent when already permitted)
       if (data.calendarReminderEnabled) {

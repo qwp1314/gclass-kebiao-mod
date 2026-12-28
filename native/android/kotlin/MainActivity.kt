@@ -440,6 +440,25 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "syncLiveWindowPlan" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        val leadMinutes = call.argument<Int>("leadMinutes") ?: 30
+                        @Suppress("UNCHECKED_CAST")
+                        val courses = (call.argument<List<Map<String, Any?>>>("courses"))
+                            ?: emptyList()
+                        ioExecutor.execute {
+                            val ok = try {
+                                LiveWindowHelper.syncPlan(
+                                    applicationContext, enabled, leadMinutes, courses
+                                )
+                                true
+                            } catch (_: Exception) {
+                                false
+                            }
+                            mainHandler.post { result.success(ok) }
+                        }
+                    }
+
                     "showNativeNotificationNow" -> {
                         val id = call.argument<Int>("id") ?: 9999
                         val title = call.argument<String>("title") ?: "GClass 课刻提醒"

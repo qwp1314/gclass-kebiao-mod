@@ -315,6 +315,10 @@ class _HomeShellState extends State<HomeShell> {
                     widget.controller.toggleCalendarReminder(v),
                 onReminderMinutesChanged: (m) =>
                     widget.controller.updateReminderSettings(minutesBefore: m),
+                onLiveWindowToggled: (v) =>
+                    widget.controller.updateLiveWindowSettings(enabled: v),
+                onLiveWindowLeadChanged: (m) => widget.controller
+                    .updateLiveWindowSettings(leadMinutes: m),
                 onSendTestReminder: () =>
                     widget.controller.sendTestNotification(),
                 onSendCalendarTestReminder: () =>

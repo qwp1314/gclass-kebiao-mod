@@ -240,6 +240,30 @@ class NativeBridge {
     } catch (_) {}
   }
 
+  /// Syncs the Huawei live-window / ongoing-notification plan to native.
+  /// Native stores it and drives per-minute updates itself (alarm chain),
+  /// so the capsule keeps counting down while the app process is dead.
+  static Future<bool> syncLiveWindowPlan({
+    required bool enabled,
+    required int leadMinutes,
+    required List<Map<String, dynamic>> courses,
+  }) async {
+    if (kIsWeb) return false;
+    try {
+      return await _channel.invokeMethod<bool>(
+            'syncLiveWindowPlan',
+            {
+              'enabled': enabled,
+              'leadMinutes': leadMinutes,
+              'courses': courses,
+            },
+          ) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> showNativeNotificationNow({
     required int id,
     required String title,

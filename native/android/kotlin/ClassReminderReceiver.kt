@@ -897,6 +897,7 @@ class ReminderBootReceiver : BroadcastReceiver() {
             action == "android.intent.action.QUICKBOOT_POWERON"
         ) {
             NativeAlarmHelper.restorePersistedAlarms(context)
+            LiveWindowHelper.restore(context)
         }
     }
 }

@@ -222,6 +222,9 @@ function patchAndroidManifest() {
             android:name=".ClassReminderReceiver" />
         <receiver
             android:exported="false"
+            android:name=".LiveWindowReceiver" />
+        <receiver
+            android:exported="false"
             android:name=".ReminderBootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
