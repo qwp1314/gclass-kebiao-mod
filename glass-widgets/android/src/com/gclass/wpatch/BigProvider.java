@@ -20,34 +20,75 @@ public class BigProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager mgr, int[] ids) {
-        boolean uiModeChanged = false;
+        int mode = W.uiMode(c);
+        boolean uiModePending = false;
         try {
             W.rollover(c);
-            uiModeChanged = W.noteUiMode(c, W.uiMode(c));
+            // 只 peek 不 note：onUpdate 可能只带新加的那张卡，
+            // 在这里记掉全局信号会让桌面上原有大卡的隐藏页
+            // 再等不到心跳 force 恢复。
+            uiModePending = W.uiModeChanged(c, mode);
         } catch (Throwable ignored) {
         }
+        boolean allOk = true;
         for (int id : ids) {
             try {
-                // 切页动画窗口内不发全量静止帧掐断动画：
-                // 数据由 1 秒后补刷和下一分钟心跳补上。
-                if (inAnim() && !uiModeChanged) {
+                // 切页动画窗口内不发全量静止帧掐断动画（深浅恢复也一样，
+                // 延后到 1 秒补刷）：数据由补刷和下一分钟心跳补上。
+                if (inAnim()) {
                     Tick.scheduleCatchup(c);
+                    allOk = false;
                     continue;
                 }
                 RemoteViews v = build(c, id);
-                if (v != null) {
+                if (v == null) {
+                    allOk = false;
+                } else {
                     mgr.updateAppWidget(id, v);
                     markDelivered(c, id, layoutNameFor(c, false));
                 }
-                if (uiModeChanged) {
+                if (uiModePending) {
                     notifyBoth(c, mgr, id);
                 } else {
                     notifyLists(c, mgr, id);
                 }
             } catch (Throwable ignored) {
+                allOk = false;
             }
         }
+        // 只有这次 ids 覆盖全部大卡且全部交付成功，才记全局信号；
+        // 子集/失败留给心跳 force 恢复其余卡。无信号时写基线无妨。
+        try {
+            if (!uiModePending) {
+                W.noteUiMode(c, mode);
+            } else if (allOk && coversAllBig(c, mgr, ids)) {
+                W.noteUiMode(c, mode);
+            }
+        } catch (Throwable ignored) {
+        }
         Tick.schedule(c);
+    }
+
+    private static boolean coversAllBig(Context c, AppWidgetManager mgr,
+            int[] ids) {
+        int[] all = mgr.getAppWidgetIds(
+                new android.content.ComponentName(c, BigProvider.class));
+        if (all == null || all.length == 0) {
+            return true;
+        }
+        for (int id : all) {
+            boolean found = false;
+            for (int given : ids) {
+                if (given == id) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

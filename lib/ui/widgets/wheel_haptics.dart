@@ -12,12 +12,16 @@ class WheelHaptics {
   /// 最小震动间隔：快速甩动滚轮时格子通过间隔可小于单次震动时长，
   /// 不节流会连续重启马达变成持续嗡鸣、且平台通道调用堆积。
   static const Duration _minInterval = Duration(milliseconds: 35);
-  static DateTime? _lastTickAt;
+
+  /// 用单调时钟节流：墙钟被 NTP/手动回拨时差值为负，
+  /// 会把震动吞掉直到墙钟追上上次 tick 时刻。
+  static final Stopwatch _clock = Stopwatch()..start();
+  static Duration? _lastTickAt;
 
   static Future<void> tick() async {
-    final now = DateTime.now();
+    final now = _clock.elapsed;
     final last = _lastTickAt;
-    if (last != null && now.difference(last) < _minInterval) return;
+    if (last != null && now - last < _minInterval) return;
     _lastTickAt = now;
     try {
       final ok = await _channel.invokeMethod<bool>(

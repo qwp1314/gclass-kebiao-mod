@@ -100,13 +100,18 @@ final class Tick {
 
     private static void refreshSmallInner(Context c) {
         W.rollover(c);
-        // 只 peek 不 note：这条路径只刷小卡，记掉切换会让大卡的心跳
-        // 兜底失效（不整卡重建、不 notify 两页）。大卡由心跳/Application
-        // 的 note 路径处理，最迟下一分钟恢复。
-        boolean uiModeChanged = W.uiModeChanged(c, W.uiMode(c));
+        // 只看小卡自己的标记：全局信号记掉会让大卡的心跳兜底失效，
+        // 只 peek 全局信号又会让信号待处理期间每次切页都强制重建小卡。
+        // 小卡标记在交付成功后记录，同一轮深浅切换只绕指纹重建一次；
+        // 大卡由心跳/Application 处理，最迟下一分钟恢复。
+        int mode = W.uiMode(c);
+        boolean smallChanged = W.smallUiModeChanged(c, mode);
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
-        refreshSmallIds(c, mgr, small, uiModeChanged);
+        boolean ok = refreshSmallIds(c, mgr, small, smallChanged);
+        if (!smallChanged || ok) {
+            W.noteSmallUiMode(c, mode);
+        }
     }
 
     /**
@@ -114,23 +119,32 @@ final class Tick {
      * 倒计时文案每分钟变时照常发；静止文案（已下课/无课/待刷新）只发一次。
      * 指纹在帧下发后才写，失败下分钟重试。
      */
-    static void refreshSmallIds(Context c, AppWidgetManager mgr, int[] small,
+    /** 返回是否全部交付（指纹命中跳过也算交付）；单张失败不挡其余卡。 */
+    static boolean refreshSmallIds(Context c, AppWidgetManager mgr, int[] small,
             boolean force) {
-        if (small == null) {
-            return;
+        if (small == null || small.length == 0) {
+            return true;
         }
         String fp = SmallProvider.fingerprint(c);
+        boolean ok = true;
         for (int id : small) {
-            String last = W.prefs(c).getString("widget_small_fp_" + id, "");
-            if (!force && fp.equals(last)) {
-                continue;
-            }
-            android.widget.RemoteViews v = SmallProvider.build(c);
-            if (v != null) {
+            try {
+                String last = W.prefs(c).getString("widget_small_fp_" + id, "");
+                if (!force && fp.equals(last)) {
+                    continue;
+                }
+                android.widget.RemoteViews v = SmallProvider.build(c);
+                if (v == null) {
+                    ok = false;
+                    continue;
+                }
                 mgr.updateAppWidget(id, v);
                 W.prefs(c).edit().putString("widget_small_fp_" + id, fp).commit();
+            } catch (Throwable t) {
+                ok = false;
             }
         }
+        return ok;
     }
 
     static void refreshAll(Context c) {
@@ -146,17 +160,24 @@ final class Tick {
      * 华为桌面收到旧 RemoteViews 会在新主题下保留空 ListView，
      * 必须发一帧新的全量 RemoteViews 才会重新绑定行数据。
      */
-    static void refreshForUiMode(Context c) {
+    static void refreshForUiMode(Context c, int mode) {
         try {
-            refreshAllInner(c, true);
+            refreshAllInner(c, true, mode);
         } finally {
             schedule(c);
         }
     }
 
     private static void refreshAllInner(Context c, boolean force) {
-        boolean uiModeChanged = !force && W.noteUiMode(c, W.uiMode(c));
-        force = force || uiModeChanged;
+        refreshAllInner(c, force, W.uiMode(c));
+    }
+
+    private static void refreshAllInner(Context c, boolean force, int mode) {
+        // 全局深浅信号先 peek、全部交付成功后才 note：提前记掉的话，
+        // 中途一张卡抛异常（或只交付了子集），没恢复的大卡隐藏页
+        // 就再等不到 force，只能等改课/缩放/下次切换。
+        boolean uiModePending = W.uiModeChanged(c, mode);
+        force = force || uiModePending;
         String dateBefore = W.prefs(c).getString("widget_list_date", "");
         W.rollover(c);
         // 翻篇那一分钟走全量静止帧：视图已重置回今日页，
@@ -167,55 +188,81 @@ final class Tick {
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] small = mgr.getAppWidgetIds(new ComponentName(c, SmallProvider.class));
         int[] big = mgr.getAppWidgetIds(new ComponentName(c, BigProvider.class));
-        refreshSmallIds(c, mgr, small, force);
+        boolean hasBig = big != null && big.length > 0;
+        // 小卡按自己的标记决定要不要绕指纹，不跟全局 force 重复重建。
+        boolean smallChanged = W.smallUiModeChanged(c, mode);
+        boolean smallOk = refreshSmallIds(c, mgr, small, smallChanged);
+        if (!smallChanged || smallOk) {
+            W.noteSmallUiMode(c, mode);
+        }
+        // 卷轴正在播时连深浅恢复也延后 1 秒补刷：force 全量帧会把
+        // 动画定格成静止帧。信号不 note，补刷时再走 force 恢复。
+        if (hasBig && BigProvider.inAnim() && uiModePending) {
+            scheduleCatchup(c);
+            return;
+        }
+        boolean bigOk = true;
         // 卷轴正在播的时候不要刷新，否则动画会被定格成静态帧；
         // 被跳过的这一拍 1 秒后补刷，不等下一分钟。
-        if (big != null && BigProvider.inAnim() && !force) {
+        if (hasBig && BigProvider.inAnim() && !force) {
             scheduleCatchup(c);
+            bigOk = false;
         }
-        if (big != null && (!BigProvider.inAnim() || force)) {
+        if (hasBig && (!BigProvider.inAnim() || force)) {
             for (int id : big) {
-                boolean done = false;
-                if (!fullFrame) {
-                    // 文本没变就不发 partial 帧：部分启动器收到
-                    // partiallyUpdateAppWidget 也重建视图，动画布局
-                    // 一重建就重播切页动画。行倒计时靠下面 notify。
-                    String fp = BigProvider.partialFingerprint(c, id);
-                    String lastFp = W.prefs(c).getString("widget_partial_fp_" + id, "");
-                    if (fp.equals(lastFp)) {
-                        done = true;
-                    }
-                }
-                if (!fullFrame && !done) {
-                    // 平时走 partial：不重建视图树，列表滚动位置保持不变；
-                    // 行内倒计时靠 notifyLists 每分钟更新。
-                    // 指纹在帧下发后才写，失败不写、下一分钟重试。
-                    android.widget.RemoteViews pv = BigProvider.buildPartial(c, id);
-                    if (pv != null) {
-                        try {
-                            mgr.partiallyUpdateAppWidget(id, pv);
-                            W.prefs(c).edit().putString("widget_partial_fp_" + id,
-                                    BigProvider.partialFingerprint(c, id)).commit();
+                try {
+                    boolean done = false;
+                    if (!fullFrame) {
+                        // 文本没变就不发 partial 帧：部分启动器收到
+                        // partiallyUpdateAppWidget 也重建视图，动画布局
+                        // 一重建就重播切页动画。行倒计时靠下面 notify。
+                        String fp = BigProvider.partialFingerprint(c, id);
+                        String lastFp = W.prefs(c).getString("widget_partial_fp_" + id, "");
+                        if (fp.equals(lastFp)) {
                             done = true;
-                        } catch (Throwable ignored) {
                         }
                     }
-                }
-                if (!done) {
-                    android.widget.RemoteViews v = BigProvider.build(c, id);
-                    if (v != null) {
-                        mgr.updateAppWidget(id, v);
-                        BigProvider.markDelivered(c, id,
-                                BigProvider.layoutNameFor(c, false));
+                    if (!fullFrame && !done) {
+                        // 平时走 partial：不重建视图树，列表滚动位置保持不变；
+                        // 行内倒计时靠 notifyLists 每分钟更新。
+                        // 指纹在帧下发后才写，失败不写、下一分钟重试。
+                        android.widget.RemoteViews pv = BigProvider.buildPartial(c, id);
+                        if (pv != null) {
+                            try {
+                                mgr.partiallyUpdateAppWidget(id, pv);
+                                W.prefs(c).edit().putString("widget_partial_fp_" + id,
+                                        BigProvider.partialFingerprint(c, id)).commit();
+                                done = true;
+                            } catch (Throwable ignored) {
+                            }
+                        }
                     }
-                }
-                if (force) {
-                    // 主题切换后两页都要重拉；只 notify 当前页会让另一页空着
-                    BigProvider.notifyBoth(c, mgr, id);
-                } else {
-                    BigProvider.notifyLists(c, mgr, id);
+                    if (!done) {
+                        android.widget.RemoteViews v = BigProvider.build(c, id);
+                        if (v == null) {
+                            bigOk = false;
+                        } else {
+                            mgr.updateAppWidget(id, v);
+                            BigProvider.markDelivered(c, id,
+                                    BigProvider.layoutNameFor(c, false));
+                        }
+                    }
+                    if (force) {
+                        // 主题切换后两页都要重拉；只 notify 当前页会让另一页空着
+                        BigProvider.notifyBoth(c, mgr, id);
+                    } else {
+                        BigProvider.notifyLists(c, mgr, id);
+                    }
+                } catch (Throwable t) {
+                    // 单张失败不挡其余卡；信号不 note，下一分钟再 force。
+                    bigOk = false;
                 }
             }
+        }
+        // 无待处理信号时 note 只是写基线，随时可写；有信号则必须
+        // 大小卡全部交付成功才记，否则下一分钟心跳继续 force 恢复。
+        if (!uiModePending || (smallOk && bigOk)) {
+            W.noteUiMode(c, mode);
         }
     }
 

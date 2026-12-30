@@ -16,21 +16,62 @@ public class SmallProvider extends AppWidgetProvider {
     public void onUpdate(Context c, AppWidgetManager mgr, int[] ids) {
         try {
             W.rollover(c);
-            // 不在这里 noteUiMode：结果被丢弃却会把深浅色切换记掉，
-            // 大卡随后就看不到变化、不会 notify 两页列表（隐藏页仍空）。
-            // 小卡 onUpdate 本来就无条件整卡重建，不需要这个标记。
+            // 不在这里 note 全局标记：会把深浅色切换记掉，大卡随后就
+            // 看不到变化、不会 notify 两页列表（隐藏页仍空）。
+            // 小卡 onUpdate 无条件整卡重建，交付后只记小卡自己的标记。
         } catch (Throwable ignored) {
         }
+        boolean allOk = true;
         for (int id : ids) {
-            RemoteViews v = build(c);
-            if (v != null) {
+            try {
+                RemoteViews v = build(c);
+                if (v == null) {
+                    allOk = false;
+                    continue;
+                }
                 mgr.updateAppWidget(id, v);
                 // 帧下发后记指纹，心跳文案没变时不重复发帧
                 W.prefs(c).edit().putString("widget_small_fp_" + id,
                         fingerprint(c)).commit();
+            } catch (Throwable ignored) {
+                // 单张失败（id 失效等）不挡其余卡，也不挡闹钟链
+                allOk = false;
+            }
+        }
+        // 子集 onUpdate（只带新加的卡）不能记小卡标记，否则原有小卡
+        // 的深浅恢复被消费掉；留给心跳/切页路径全量 force 一次。
+        if (allOk) {
+            try {
+                int mode = W.uiMode(c);
+                if (!W.smallUiModeChanged(c, mode) || coversAllSmall(c, mgr, ids)) {
+                    W.noteSmallUiMode(c, mode);
+                }
+            } catch (Throwable ignored) {
             }
         }
         Tick.schedule(c);
+    }
+
+    private static boolean coversAllSmall(Context c, AppWidgetManager mgr,
+            int[] ids) {
+        int[] all = mgr.getAppWidgetIds(
+                new android.content.ComponentName(c, SmallProvider.class));
+        if (all == null || all.length == 0) {
+            return true;
+        }
+        for (int id : all) {
+            boolean found = false;
+            for (int given : ids) {
+                if (given == id) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

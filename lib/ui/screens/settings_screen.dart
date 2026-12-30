@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../application/app_scope.dart';
 import '../../core/contracts/feedback_port.dart';
 import '../../core/contracts/platform_port.dart';
@@ -560,6 +562,38 @@ class _SettingsScreenState extends State<SettingsScreen>
     );
   }
 
+  /// 导出课表：把当前 TimetableData 完整 JSON 复制到剪贴板，
+  /// 供粘贴发送后喂给电脑端工具（如桌面灵动岛课表插件）。
+  /// toJson 不含账号密码等凭据字段；顶层保留原始字段，
+  /// 只附加导出元信息，接收端可直接按原结构解析。
+  Future<void> _exportTimetable() async {
+    final data = widget.data;
+    final payload = <String, dynamic>{
+      ...data.toJson(),
+      '_exportedFrom': 'gclass-kebiao-mod',
+      '_exportedAt': DateTime.now().toIso8601String(),
+    };
+    try {
+      await Clipboard.setData(ClipboardData(text: jsonEncode(payload)));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('复制失败，请重试')),
+      );
+      return;
+    }
+    if (!mounted) return;
+    final count = data.courses.length;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(count == 0
+            ? '已复制，但当前课表是空的（0 门课程），请先同步教务课表再导出'
+            : '已复制课表 JSON（$count 门课程），粘贴发送即可'),
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = widget.data;
@@ -863,6 +897,18 @@ class _SettingsScreenState extends State<SettingsScreen>
                         Navigator.of(context).pop();
                         widget.onResync();
                       },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.ios_share_rounded),
+                      title: const Text('导出课表'),
+                      subtitle: Text(
+                        '共 ${data.courses.length} 门课程'
+                        '${data.unslottedCourses.isEmpty ? '' : '（含未排课 ${data.unslottedCourses.length} 门）'}'
+                        ' · 复制完整 JSON 到剪贴板，粘贴发送即可',
+                      ),
+                      trailing: const Icon(Icons.copy_rounded),
+                      onTap: _exportTimetable,
                     ),
                     const Divider(height: 1),
                     ListTile(

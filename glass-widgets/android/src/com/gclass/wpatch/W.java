@@ -46,12 +46,27 @@ final class W {
      * 只看深浅色是否已切换、不记录。只刷新小卡的路径用它：
      * 若在这里 note 掉，大卡的心跳/Application 就看不到这次切换，
      * 不会整卡重建+notify 两页，隐藏页列表会继续空着。
+     * 全局标记 widget_ui_mode 代表「大卡两页已按新深浅色恢复」，
+     * 只能在全部大卡交付成功后 note（见 Tick/BigProvider）。
      */
     static synchronized boolean uiModeChanged(Context c, int mode) {
+        return uiModeChanged(c, mode, "widget_ui_mode");
+    }
+
+    /**
+     * 小卡自己的深浅色标记：切页路径只刷小卡时，靠它判断要不要
+     * 绕指纹重建一次。不能用全局标记 peek 代替——全局信号要等
+     * 心跳才消费，期间每次切页都会把小卡强制重建一遍（华为可能闪）。
+     */
+    static synchronized boolean smallUiModeChanged(Context c, int mode) {
+        return uiModeChanged(c, mode, "widget_small_ui_mode");
+    }
+
+    private static boolean uiModeChanged(Context c, int mode, String key) {
         if (mode == Configuration.UI_MODE_NIGHT_UNDEFINED) {
             return false;
         }
-        int last = prefs(c).getInt("widget_ui_mode",
+        int last = prefs(c).getInt(key,
                 Configuration.UI_MODE_NIGHT_UNDEFINED);
         return last != Configuration.UI_MODE_NIGHT_UNDEFINED && last != mode;
     }
@@ -61,15 +76,24 @@ final class W {
      * 首次记录只存基线，不算切换，避免刚装完就整卡重建。
      */
     static synchronized boolean noteUiMode(Context c, int mode) {
+        return noteUiMode(c, mode, "widget_ui_mode");
+    }
+
+    /** 小卡按新深浅色重建交付后记录自己的标记，不碰全局标记。 */
+    static synchronized boolean noteSmallUiMode(Context c, int mode) {
+        return noteUiMode(c, mode, "widget_small_ui_mode");
+    }
+
+    private static boolean noteUiMode(Context c, int mode, String key) {
         if (mode == Configuration.UI_MODE_NIGHT_UNDEFINED) {
             return false;
         }
         SharedPreferences p = prefs(c);
-        int last = p.getInt("widget_ui_mode", Configuration.UI_MODE_NIGHT_UNDEFINED);
+        int last = p.getInt(key, Configuration.UI_MODE_NIGHT_UNDEFINED);
         if (last == mode) {
             return false;
         }
-        p.edit().putInt("widget_ui_mode", mode).commit();
+        p.edit().putInt(key, mode).commit();
         return last != Configuration.UI_MODE_NIGHT_UNDEFINED;
     }
 

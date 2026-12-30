@@ -133,6 +133,7 @@ class _WheelPeriodRangePickerDialogState
   int _committedEnd = 2;
   bool _animating = false;
   bool _showingEnd = false;
+  bool _popped = false;
 
   static const List<String> _allPeriods = [
     '第1节',
@@ -192,6 +193,14 @@ class _WheelPeriodRangePickerDialogState
     setState(() => _endLoopIndex = index);
   }
 
+  /// 防连点多 pop：退场动画期间按钮/遮罩仍可命中，第二次 pop
+  /// 会把下面的编辑 sheet 一并关掉、丢掉刚填的内容。
+  void _popOnce(WheelPeriodSelection? result) {
+    if (_popped) return;
+    _popped = true;
+    Navigator.of(context).pop(result);
+  }
+
   void _confirmStart() {
     if (_animating || _showingEnd) return;
     _freezeWheel(_startController, _startLoopIndex);
@@ -222,21 +231,17 @@ class _WheelPeriodRangePickerDialogState
     if (_animating || !_showingEnd) return;
     _freezeWheel(_endController, _endLoopIndex);
     WheelHaptics.tick();
-    Navigator.of(context).pop(
-      WheelPeriodSelection(start: _startValue, end: _endValue),
-    );
+    _popOnce(WheelPeriodSelection(start: _startValue, end: _endValue));
   }
 
   void _handleDismiss() {
     if (_animating) return;
     if (_showingEnd) {
       // 与旧流程一致：已确认开始节后取消结束节，仅保留开始节与夹紧后的原结束节。
-      Navigator.of(context).pop(
-        WheelPeriodSelection(start: _startValue, end: _committedEnd),
-      );
+      _popOnce(WheelPeriodSelection(start: _startValue, end: _committedEnd));
       return;
     }
-    Navigator.of(context).pop();
+    _popOnce(null);
   }
 
   Widget _wheelStack({
@@ -323,6 +328,7 @@ class _WheelPeriodRangePickerDialogState
       animation: _animController,
       canPop: !_animating && !_showingEnd,
       onDismiss: _handleDismiss,
+      onRoutePopped: () => _popped = true,
       buildStartCard: buildStartCard,
       buildEndCard: buildEndCard,
     );
@@ -410,6 +416,7 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
   late final AnimationController _animController;
   bool _animating = false;
   bool _showingEnd = false;
+  bool _popped = false;
 
   /// 已有时间分钟不是 5 的倍数（如同步考试 09:02、自定义作息 08:42）时
   /// 退回 1 分钟粒度：5 分钟取整会不操作也改值，23:58 还会回绕成 00:00。
@@ -502,6 +509,14 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
     setState(() => _endMinuteLoopIndex = index);
   }
 
+  /// 防连点多 pop：退场动画期间按钮/遮罩仍可命中，第二次 pop
+  /// 会把下面的编辑 sheet 一并关掉、丢掉刚填的内容。
+  void _popOnce(WheelTimeRangeSelection? result) {
+    if (_popped) return;
+    _popped = true;
+    Navigator.of(context).pop(result);
+  }
+
   void _confirmStart() {
     if (_animating || _showingEnd) return;
     _freezeWheel(_startHourController, _startHourLoopIndex);
@@ -522,18 +537,16 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
     _freezeWheel(_endHourController, _endHourLoopIndex);
     _freezeWheel(_endMinuteController, _endMinuteLoopIndex);
     WheelHaptics.tick();
-    Navigator.of(context).pop(
-      WheelTimeRangeSelection(start: _selectedStart, end: _selectedEnd),
-    );
+    _popOnce(WheelTimeRangeSelection(start: _selectedStart, end: _selectedEnd));
   }
 
   void _handleDismiss() {
     if (_animating) return;
     if (_showingEnd) {
-      Navigator.of(context).pop(WheelTimeRangeSelection(start: _selectedStart));
+      _popOnce(WheelTimeRangeSelection(start: _selectedStart));
       return;
     }
-    Navigator.of(context).pop();
+    _popOnce(null);
   }
 
   Widget _timeWheelStack({required _WheelStyle style, required bool isEnd}) {
@@ -638,6 +651,7 @@ class _WheelTimeRangePickerDialogState extends State<WheelTimeRangePickerDialog>
       animation: _animController,
       canPop: !_animating && !_showingEnd,
       onDismiss: _handleDismiss,
+      onRoutePopped: () => _popped = true,
       buildStartCard: buildStartCard,
       buildEndCard: buildEndCard,
     );
@@ -669,6 +683,7 @@ class _WheelTimePickerDialogState extends State<WheelTimePickerDialog> {
   late final FixedExtentScrollController _minuteController;
   late int _hourLoopIndex;
   late int _minuteLoopIndex;
+  bool _popped = false;
 
   /// 同叠卡版：已有分钟非 5 倍数时用 1 分钟粒度，不静默取整。
   int get _minuteStep =>
@@ -720,6 +735,8 @@ class _WheelTimePickerDialogState extends State<WheelTimePickerDialog> {
   }
 
   void _confirm() {
+    if (_popped) return;
+    _popped = true;
     _freezeWheel(_hourController, _hourLoopIndex);
     _freezeWheel(_minuteController, _minuteLoopIndex);
     Navigator.of(context).pop(
@@ -733,6 +750,7 @@ class _WheelTimePickerDialogState extends State<WheelTimePickerDialog> {
     return _PickerDialogFrame(
       title: widget.title,
       onConfirm: _confirm,
+      onRoutePopped: () => _popped = true,
       wheelContent: _fitWheel(Stack(
         alignment: Alignment.center,
         children: [
@@ -816,6 +834,7 @@ class _WheelOptionPickerDialogState<T>
   late final FixedExtentScrollController _controller;
   late final List<String> _labels;
   late int _selectedLoopIndex;
+  bool _popped = false;
 
   int get _selectedIndex => _selectedLoopIndex % widget.options.length;
 
@@ -841,6 +860,8 @@ class _WheelOptionPickerDialogState<T>
   }
 
   void _confirm() {
+    if (_popped) return;
+    _popped = true;
     _freezeWheel(_controller, _selectedLoopIndex);
     Navigator.of(context).pop(widget.options[_selectedIndex].value);
   }
@@ -851,6 +872,7 @@ class _WheelOptionPickerDialogState<T>
     return _PickerDialogFrame(
       title: widget.title,
       onConfirm: _confirm,
+      onRoutePopped: () => _popped = true,
       wheelContent: _fitWheel(Stack(
         alignment: Alignment.center,
         children: [
@@ -933,11 +955,16 @@ class _WheelStyle {
 class _PickerDialogFrame extends StatelessWidget {
   final String title;
   final VoidCallback onConfirm;
+
+  /// 遮罩/系统返回已 pop 路由时通知状态层置防重入标志，
+  /// 退场动画期间再点确定不能多 pop 一层。
+  final VoidCallback onRoutePopped;
   final Widget wheelContent;
 
   const _PickerDialogFrame({
     required this.title,
     required this.onConfirm,
+    required this.onRoutePopped,
     required this.wheelContent,
   });
 
@@ -945,76 +972,82 @@ class _PickerDialogFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final style = _WheelStyle.of(context);
-    return Dialog(
-      backgroundColor: style.dialogColor,
-      surfaceTintColor: Colors.transparent,
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          // 原生 TimePickerDialog 内宽 310 + 左右 24 内边距 = 358，
-          // 小屏时按可用宽度自适应。
-          final width =
-              constraints.maxWidth < 358 ? constraints.maxWidth : 358.0;
-          return SizedBox(
-            width: width,
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: style.textColor,
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) onRoutePopped();
+      },
+      child: Dialog(
+        backgroundColor: style.dialogColor,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // 原生 TimePickerDialog 内宽 310 + 左右 24 内边距 = 358，
+            // 小屏时按可用宽度自适应。
+            final width =
+                constraints.maxWidth < 358 ? constraints.maxWidth : 358.0;
+            return SizedBox(
+              width: width,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: style.textColor,
+                            ),
                           ),
                         ),
-                      ),
-                      TextButton(
-                        onPressed: onConfirm,
-                        style: TextButton.styleFrom(
-                          foregroundColor: scheme.primary,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
+                        TextButton(
+                          onPressed: onConfirm,
+                          style: TextButton.styleFrom(
+                            foregroundColor: scheme.primary,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                          ),
+                          child: const Text(
+                            '确定',
+                            style: TextStyle(fontWeight: FontWeight.w800),
                           ),
                         ),
-                        child: const Text(
-                          '确定',
-                          style: TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    height: 246,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: style.wheelPanel,
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(
-                        color: style.isDark
-                            ? Colors.white.withValues(alpha: 0.05)
-                            : Colors.black.withValues(alpha: 0.04),
-                      ),
+                      ],
                     ),
-                    child: wheelContent,
-                  ),
-                ],
+                    const SizedBox(height: 14),
+                    Container(
+                      height: 246,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: style.wheelPanel,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(
+                          color: style.isDark
+                              ? Colors.white.withValues(alpha: 0.05)
+                              : Colors.black.withValues(alpha: 0.04),
+                        ),
+                      ),
+                      child: wheelContent,
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -1026,6 +1059,10 @@ class _StackedPickerShell<T> extends StatelessWidget {
   final Animation<double> animation;
   final bool canPop;
   final VoidCallback onDismiss;
+
+  /// 路由已被系统返回等路径 pop 时通知状态层置防重入标志，
+  /// 退场动画期间再点确定/遮罩不能多 pop 一层。
+  final VoidCallback onRoutePopped;
   final Widget Function(double width, double elevation, bool active)
       buildStartCard;
   final Widget Function(double width, double elevation, bool active)
@@ -1037,6 +1074,7 @@ class _StackedPickerShell<T> extends StatelessWidget {
     required this.animation,
     required this.canPop,
     required this.onDismiss,
+    required this.onRoutePopped,
     required this.buildStartCard,
     required this.buildEndCard,
   });
@@ -1127,7 +1165,10 @@ class _StackedPickerShell<T> extends StatelessWidget {
     return PopScope<T>(
       canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
+        if (didPop) {
+          onRoutePopped();
+          return;
+        }
         onDismiss();
       },
       child: Material(

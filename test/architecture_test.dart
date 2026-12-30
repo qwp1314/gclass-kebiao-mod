@@ -12,6 +12,11 @@ void main() {
       .whereType<File>()
       .where((f) => f.path.endsWith('.dart'))
       .toList();
+
+  // Windows 上 File.path 用反斜杠，直接 contains('/lib/domain/')
+  // 会全部匹配不上、守卫空转恒绿；所有路径判定先统一成正斜杠。
+  String norm(String path) => path.replaceAll('\\', '/');
+  bool inLayer(File f, String layer) => norm(f.path).contains('/lib/$layer/');
   final importRe = RegExp(
     r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''',
     multiLine: true,
@@ -26,16 +31,25 @@ void main() {
 
   String resolvedPath(File file, String uri) {
     if (uri.startsWith('package:gdbtu_kebiao/')) {
-      return '${Directory.current.path}/lib/${uri.substring('package:gdbtu_kebiao/'.length)}'
-          .replaceAll('\\', '/');
+      return norm(
+          '${Directory.current.path}/lib/${uri.substring('package:gdbtu_kebiao/'.length)}');
     }
     if (uri.startsWith('package:') || uri.startsWith('dart:')) return uri;
-    return file.uri.resolve(uri).toFilePath().replaceAll('\\', '/');
+    return norm(file.uri.resolve(uri).toFilePath());
   }
+
+  test('守卫本身不空转：各层都扫到了文件', () {
+    // 路径判定一旦失效（如 Windows 反斜杠），下面各层会扫到 0 个文件
+    // 并恒绿；先锁住每层非空，判定坏了这里先红。
+    for (final layer in ['domain', 'application', 'ui', 'core']) {
+      expect(files.where((f) => inLayer(f, layer)), isNotEmpty,
+          reason: '$layer 层扫到 0 个文件，分层守卫已空转');
+    }
+  });
 
   test('domain 层不依赖 Flutter、UI、具体服务或基础设施', () {
     final violations = <String>[];
-    for (final f in files.where((f) => f.path.contains('/lib/domain/'))) {
+    for (final f in files.where((f) => inLayer(f, 'domain'))) {
       for (final raw in importsOf(f)) {
         if (raw.startsWith('package:flutter/')) {
           violations.add('${f.path} -> $raw');
@@ -56,11 +70,9 @@ void main() {
 
   test('application 层只依赖 contracts/domain/models，不依赖 UI 或具体实现', () {
     final violations = <String>[];
-    for (final f in files.where((f) => f.path.contains('/lib/application/'))) {
+    for (final f in files.where((f) => inLayer(f, 'application'))) {
       // AppScope 是 InheritedWidget 挂载点，天然需要 widgets，明确豁免。
-      if (f.path
-          .replaceAll('\\', '/')
-          .endsWith('/lib/application/app_scope.dart')) {
+      if (norm(f.path).endsWith('/lib/application/app_scope.dart')) {
         continue;
       }
       for (final raw in importsOf(f)) {
@@ -84,7 +96,7 @@ void main() {
 
   test('UI 层不直接依赖 services、infrastructure 或 app.dart 组合根', () {
     final violations = <String>[];
-    for (final f in files.where((f) => f.path.contains('/lib/ui/'))) {
+    for (final f in files.where((f) => inLayer(f, 'ui'))) {
       for (final raw in importsOf(f)) {
         final p = resolvedPath(f, raw);
         if (p.contains('/lib/services/') ||
@@ -99,7 +111,7 @@ void main() {
 
   test('core 层保持纯净（无 Flutter、UI、服务、基础设施、应用或领域依赖）', () {
     final violations = <String>[];
-    for (final f in files.where((f) => f.path.contains('/lib/core/'))) {
+    for (final f in files.where((f) => inLayer(f, 'core'))) {
       for (final raw in importsOf(f)) {
         if (raw.startsWith('package:flutter/')) {
           violations.add('${f.path} -> $raw');
@@ -122,7 +134,7 @@ void main() {
   test('只有组合根 app.dart 与 infrastructure 内部可以引用 infrastructure', () {
     final violations = <String>[];
     for (final f in files) {
-      final normalized = f.path.replaceAll('\\', '/');
+      final normalized = norm(f.path);
       // services/ 是旧 import 兼容转发层，允许其 export infrastructure 实现。
       if (normalized.contains('/lib/infrastructure/') ||
           normalized.contains('/lib/services/') ||
@@ -141,7 +153,7 @@ void main() {
   });
 
   test('ui 中不再保留重复的 SyncPayload 定义', () {
-    for (final f in files.where((f) => f.path.contains('/lib/ui/'))) {
+    for (final f in files.where((f) => inLayer(f, 'ui'))) {
       final content = f.readAsStringSync();
       expect(
         RegExp(r'\bclass\s+SyncPayload\b').hasMatch(content),

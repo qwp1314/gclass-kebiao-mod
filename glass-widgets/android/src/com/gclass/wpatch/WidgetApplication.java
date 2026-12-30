@@ -16,8 +16,10 @@ public class WidgetApplication extends Application {
         super.onConfigurationChanged(newConfig);
         try {
             int mode = newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            if (W.noteUiMode(this, mode)) {
-                Tick.refreshForUiMode(this);
+            // 只 peek：信号由 Tick 在全部卡交付成功后才 note，
+            // 中途失败时下一分钟心跳还能 force 恢复隐藏页。
+            if (W.uiModeChanged(this, mode)) {
+                Tick.refreshForUiMode(this, mode);
             }
         } catch (Throwable ignored) {
         }
